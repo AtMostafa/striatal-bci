@@ -20,18 +20,6 @@ def get_colors(n, colormap='plasma'):
         colors.append(cmap(colorVal))
     return colors[:-1]
 
-def find_file(path, extension=['.raw.kwd']):
-    """
-    This function finds all the file types specified by 'extension' (ex: *.dat) in the 'path' directory
-    and all its subdirectories and their sub-subdirectories etc., 
-    and returns a list of all file paths
-    'extension' is a list of desired file extensions: ['.dat','.prm']
-    """
-    if isinstance(extension, str):
-        extension=extension.split()   #turning extension into a list with a single element
-    return [os.path.join(walking[0],goodfile) for walking in list(os.walk(path)) 
-         for goodfile in walking[2] for ext in extension if goodfile.endswith(ext)]
-
 def shaded_errorbar(ax:plt.axes, x:np.array, y:np.array =None, lineStat=np.mean, errorStat=np.std,
                     alpha=0.2, **props):
     """
@@ -70,17 +58,6 @@ def shaded_errorbar(ax:plt.axes, x:np.array, y:np.array =None, lineStat=np.mean,
                             alpha=alpha, **shadeProps)
     
     return line, shade
-
-def plot_targets(ax=None, markerSize=50):
-    if ax is None:
-        ax = plt.figure(figsize=(5,5)).add_subplot(1,1,1,fc='None')
-    
-    x = [np.cos(i*np.pi/4) for i in range(8)]
-    y = [np.sin(i*np.pi/4) for i in range(8)]
-    c= get_colors(8)
-    ax.scatter(x=x, y=y, c=c, s=markerSize, marker='o')
-    ax.set_axis_off()
-    return ax
 
 def add_gridspec_abs(fig, nrows=1, ncols=1, left=0, bottom=0, right=None, top=None, width=1, height=1, **kwargs):
     """
