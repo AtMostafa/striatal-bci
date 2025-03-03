@@ -47,7 +47,7 @@ def list_animals(data_path: Union[str, Path] = None) -> list[Path]:
     Return: ['/data/raw/M0123', '/data/raw/M0124']
     """
     if not data_path:
-        data_path = params.data_path.root
+        data_path = params.root
     return [animal_dir for animal_dir in data_path.glob('M???') if animal_dir.is_dir()]
 
 def list_session_datetime(animal: str) -> tuple[list[datetime.date], list[str]]:
@@ -57,7 +57,7 @@ def list_session_datetime(animal: str) -> tuple[list[datetime.date], list[str]]:
             - list of session names in the format M034_2024_07_12_10_00
     """
     # List all directories in the given path
-    animal_path = Path(params.data_path.root) / "raw" / animal
+    animal_path = Path(params.root) / "raw" / animal
     session_list = list_dirs(Path(animal_path))
     session_datetime_list = [datetime.datetime.strptime(s[5:],'%Y_%m_%d_%H_%M')
         for s in session_list
@@ -73,7 +73,7 @@ def get_last_session(animal: str) -> Path:
     """Get the name of the last session for a given animal: M034_2024_07_12_10_00
     animal: ex: M034
     """
-    animal_path = Path(params.data_path.root) / "raw" / animal
+    animal_path = Path(params.root) / "raw" / animal
     
     last_session = list_session_datetime(animal_path)[1][-1]
 
@@ -87,7 +87,7 @@ def get_last_experiment_path(animal: str) -> Path:
     animal: name of the animal -> M034
     Return: path to the experiment directory -> /data/raw/M034/M034_2024_07_12_10_00
     """
-    data_path = params.data_path.root / "raw"
+    data_path = params.root / "raw"
     last_session = get_last_session(Path(data_path) / animal)
     last_session_path = Path(data_path) / animal / last_session
 
@@ -101,7 +101,7 @@ def find_lastest_experiment_path() -> Path:
     """Get the path to the experiment directory with the latest date across all the animals
     Return: path to the experiment directory -> /data/raw/M034/M034_2024_07_12_10_00
     """
-    data_path = params.data_path.root / "raw"
+    data_path = params.root / "raw"
     
     animal_list = list_animals(data_path)
     latest_session_date = datetime.datetime.min
