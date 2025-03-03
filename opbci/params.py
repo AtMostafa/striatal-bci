@@ -4,11 +4,6 @@ import matplotlib
 import numpy as np
 
 # Global params
-from monkey import defs as monkey_defs
-from mouse import defs as mouse_defs
-from random_walk import defs as random_walk_defs
-from rnn import defs as rnn_defs
-
 repoPath = pathlib.Path.cwd()
 root = pathlib.Path(r"C:\data")
 # root = pathlib.Path(repoPath/"data")
