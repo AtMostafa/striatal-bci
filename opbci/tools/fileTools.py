@@ -3,6 +3,7 @@
 from pathlib import Path
 import datetime
 from typing import Union
+from .. import params
 
 def find_file(path: str | Path, extension: tuple[str] = ('.raw.kwd',)) -> list[Path]:
     """
@@ -40,46 +41,53 @@ def list_dirs(main_path: Union[str, Path]) -> list[str]:
     directories = [d.name for d in p.iterdir() if d.is_dir()]
     return directories
 
-def list_animals(data_path: Union[str, Path]) -> list[Path]:
+def list_animals(data_path: Union[str, Path] = None) -> list[Path]:
     """ List all the animals in the local path
     data_path: where all the animal directories are: /data/raw/
     Return: ['/data/raw/M0123', '/data/raw/M0124']
     """
+    if not data_path:
+        data_path = params.data_path.root
     return [animal_dir for animal_dir in data_path.glob('M???') if animal_dir.is_dir()]
 
-def list_session_datetime(animal_path: Union[str, Path]) -> tuple[list[datetime.date], list[str]]:
+def list_session_datetime(animal: str) -> tuple[list[datetime.date], list[str]]:
     """List and sort the datetimes of the sessions in the given path
-    animal_path: path to the directory containing the session directories: /data/raw/M034/
+    animal: ex: M035
     Return: - list of datetime objects sorted in ascending order, 
             - list of session names in the format M034_2024_07_12_10_00
     """
     # List all directories in the given path
+    animal_path = Path(params.data_path.root) / "raw" / animal
     session_list = list_dirs(Path(animal_path))
     session_datetime_list = [datetime.datetime.strptime(s[5:],'%Y_%m_%d_%H_%M')
-                             for s in session_list]
+        for s in session_list
+    ]
     session_datetime_list.sort()
     sort_session_list = [f"{Path(animal_path).name}_{s.strftime('%Y_%m_%d_%H_%M')}"
-                         for s in session_datetime_list]
+        for s in session_datetime_list
+    ]
 
     return session_datetime_list, sort_session_list
 
-def get_last_session(animal_path: Union[str, Path]) -> Path:
+def get_last_session(animal: str) -> Path:
     """Get the name of the last session for a given animal: M034_2024_07_12_10_00
-    animal_path: path to the directory containing the session directories : /data/raw/M034/
+    animal: ex: M034
     """
-
-    last_session = list_session_datetime(Path(animal_path))[1][-1]
+    animal_path = Path(params.data_path.root) / "raw" / animal
+    
+    last_session = list_session_datetime(animal_path)[1][-1]
 
     assert (Path(animal_path) / last_session).is_dir(), f"Session {last_session} not found in {animal_path}"
 
     return last_session
 
-def get_last_experiment_path(data_path: Union[str, Path], animal: str) -> Path:
+def get_last_experiment_path(animal: str) -> Path:
     """Get the path to the experiment directory with the latest date
     data_path: path to the directory containing the animal directories -> /data/raw/
     animal: name of the animal -> M034
     Return: path to the experiment directory -> /data/raw/M034/M034_2024_07_12_10_00
     """
+    data_path = params.data_path.root / "raw"
     last_session = get_last_session(Path(data_path) / animal)
     last_session_path = Path(data_path) / animal / last_session
 
@@ -89,11 +97,12 @@ def get_last_experiment_path(data_path: Union[str, Path], animal: str) -> Path:
 
     return last_session_path
 
-def find_lastest_experiment_path(data_path: Union[str, Path]) -> Path:
+def find_lastest_experiment_path() -> Path:
     """Get the path to the experiment directory with the latest date across all the animals
-    data_path: path to the directory containing the animal directories -> /data/raw/
     Return: path to the experiment directory -> /data/raw/M034/M034_2024_07_12_10_00
     """
+    data_path = params.data_path.root / "raw"
+    
     animal_list = list_animals(data_path)
     latest_session_date = datetime.datetime.min
     out = Path('')
