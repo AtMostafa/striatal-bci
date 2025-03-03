@@ -6,15 +6,14 @@ import numpy as np
 # Global params
 repoPath = pathlib.Path.cwd()
 root = pathlib.Path(r"C:\data")
-# root = pathlib.Path(repoPath/"data")
 figPath = repoPath / 'opbci' / 'pdfs'
+
 LargeFig = (7,8)
 MedFig = (4.3,4.3)
 
 rng = np.random.default_rng(np.random.SeedSequence(54321))
 
 n_iter = 100
-annotate_stats = False
 
 def set_rc_params(dictArg:dict ={}):
     matplotlib.rcParams['backend']   = 'PDF'
