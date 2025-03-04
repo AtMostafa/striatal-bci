@@ -4,14 +4,11 @@ import pandas as pd
 import pyaldata as pyal
 from sklearn.decomposition import PCA
 from typing import Callable
-import params
-import os
 import numpy as np
 import pyaldata as pyal
 import pandas as pd
 from sklearn.decomposition import PCA
 import pickle
-from collections import Counter
 
 
 def summary(df):
