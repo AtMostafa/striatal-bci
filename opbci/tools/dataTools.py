@@ -12,12 +12,7 @@ import pandas as pd
 from sklearn.decomposition import PCA
 import pickle
 from collections import Counter
-from tools import utilityTools as utility
-mouse_defs = params.mouse_defs
-monkey_defs = params.monkey_defs
-random_walk_defs = params.random_walk_defs
 
-rng = np.random.default_rng(12345)
 
 def summary(df):
     "prints a summary of monkey task datasets"
