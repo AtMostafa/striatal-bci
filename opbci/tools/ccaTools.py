@@ -1,4 +1,3 @@
-import params
 import numpy as np
 from matplotlib.ticker import MaxNLocator
 import matplotlib as mpl
@@ -14,12 +13,9 @@ import pyaldata as pyal
 from sklearn.decomposition import PCA
 from scipy.spatial import procrustes
 import logging
-import torch
 
-from tools import dataTools as dt
-from tools import utilityTools as utility
-monkey_defs = params.monkey_defs
-mouse_defs = params.mouse_defs
+from . import dataTools as dt
+from . import utilityTools as utility
 
 def get_ccs(side1df, side2df, epoch, area, n_components, use_procrustes = False): 
     #get data  
