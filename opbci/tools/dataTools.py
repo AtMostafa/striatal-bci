@@ -195,7 +195,7 @@ def get_signif_annot(value):
 
 def sliding_window_view(arr: np.ndarray,
                         window_size: int,
-                        overlap: float = 0.9) -> np.ndarray:
+                        overlap_or_step: float = 0.9) -> np.ndarray:
     """
     Generate overlapping windows along the first dimension of a 2D NumPy array.
     [WARNING] This function uses `np.lib.stride_tricks.as_strided`, which creates views of the input array.
@@ -204,7 +204,7 @@ def sliding_window_view(arr: np.ndarray,
     Parameters:
     - arr (numpy.ndarray): Input 2D array of shape (L, N), where L is the long dimension.
     - window_size (int): The size of each window along the long dimension.
-    - overlap (float): Overlap fraction (default: 90%).
+    - overlap_or_step (float | int): Overlap fraction (default: 0.9) or number of samples to be used as step.
 
     Returns:
     - windows (numpy.ndarray): A 3D view of the overlapping windows: (num_windows, window_size, N).
@@ -212,17 +212,20 @@ def sliding_window_view(arr: np.ndarray,
     assert arr.ndim == 2, "Input array must be 2D"
     assert arr.shape[0] >= window_size, "Window size must be less than or equal to the array length"
     assert arr.shape[0] > arr.shape[1], "Array must have more rows than columns"
-    assert 0 <= overlap < 1, "Overlap must be a fraction between 0 and 1"
+    if 0 <= overlap_or_step < 1:
+        step = int(window_size * (1 - overlap_or_step))
+    elif overlap_or_step >= 1:
+        step = int(overlap_or_step)
+    else:
+        raise ValueError("`overlap_or_step` must be a positive number")
     
     from numpy.lib.stride_tricks import as_strided
 
-    step = int(window_size * (1 - overlap))  # Compute step size
     L, N = arr.shape  # Get dimensions
-    
     num_windows = (L - window_size) // step + 1  # Compute number of windows
 
     # Define new shape and strides
-    new_shape = (num_windows, window_size, N)
+    new_shape = (int(num_windows), int(window_size), N)
     new_strides = (step * arr.strides[0], arr.strides[0], arr.strides[1])
 
     return as_strided(arr, shape=new_shape, strides=new_strides, writeable=False)
