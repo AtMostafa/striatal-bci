@@ -13,7 +13,7 @@ import matplotlib.cm as cm
 
 from tools import dataTools as dt
 from tools import corrTools as ct
-from tools import ccaTools as cca
+from tools import similarity as cca
 from tools import utilityTools as utility
 monkey_defs = params.monkey_defs
 mouse_defs = params.mouse_defs
