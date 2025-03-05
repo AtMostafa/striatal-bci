@@ -2,11 +2,13 @@
 
 from tools import fileTools
 import pandas as pd
+from pathlib import Path
 
 # LOOK FOR THIS FOR TIME 0
 #MainProcess: 2025_02_22_12_14_49_231863.812970 - DEBUG: start fetch cycle: [53061648]
 
 def load_bci_log(log_path):
+    file_path = Path(file_path)
     with open(log_path, "r") as file:
         lines = file.readlines()
 
