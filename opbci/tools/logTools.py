@@ -11,7 +11,7 @@ def load_bci_log(log_path):
         lines = file.readlines()
 
     if not lines:
-        return pd.DataFrame(columns=["timestamp", "loglevel", "message"])
+        return pd.DataFrame(columns=["timestamp", "loglevel", "message", "file"])
 
     # Get the prefix from the first line by splitting based on ":"
     prefix = lines[0].split(":")[0] + ":"
@@ -29,13 +29,13 @@ def load_bci_log(log_path):
                     timestamp = timestamp.rsplit("_", 1)[-1]
                     
                     # Extract log level: text after the first "-" and before the next ":"
-                    log_level = combined_line.split()[3].strip()
+                    log_level = combined_line.split()[3].strip()[:-1]
                     
                     # Extract message: text after the second ":"
                     message = combined_line.split(' ',4)[4].strip()
                     
                     # Append parsed data
-                    data.append([timestamp, log_level, message])
+                    data.append([timestamp, log_level, message, log_path.name])
                 except (IndexError, ValueError) as e:
                     print(f"Skipping line due to error: {e}")
                     print(f"Line: {combined_line}")
@@ -52,19 +52,19 @@ def load_bci_log(log_path):
             timestamp = timestamp.rsplit("_", 1)[-1]
             
             # Extract log level: text after the first "-" and before the next ":"
-            log_level = combined_line.split()[3].strip()
+            log_level = combined_line.split()[3].strip()[:-1]
             
             # Extract message: text after the second ":"
             message = combined_line.split(' ',4)[4].strip()
             
             # Append parsed data
-            data.append([timestamp, log_level, message])
+            data.append([timestamp, log_level, message, log_path.name])
         except (IndexError, ValueError) as e:
             print(f"Skipping line due to error: {e}")
             print(f"Line: {combined_line}")
 
     # Create the DataFrame
-    df = pd.DataFrame(data, columns=["timestamp", "loglevel", "message"])
+    df = pd.DataFrame(data, columns=["timestamp", "loglevel", "message", "file"])
     
     # Convert the timestamp column to numeric
     df['timestamp'] = pd.to_numeric(df['timestamp'], errors='coerce')
