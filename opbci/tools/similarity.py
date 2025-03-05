@@ -100,6 +100,54 @@ def cca(X: np.ndarray, Y: np.ndarray, fullReturn: bool = False) -> np.ndarray:
 
     return A, B, r, U, V
 
+def rrr(X: np.ndarray,
+        Y: np.ndarray,
+        rank: int = 2,
+        alpha: float = 0,
+        fullReturn:bool = False
+) -> tuple[np.ndarray,]:
+    """Reduced Rank Regression
+    Based on https://rss.onlinelibrary.wiley.com/doi/10.1111/rssc.12494
+    
+    Args:
+        X , Y (np.ndarray): Data matrices, of the same first dimension
+        rank (int): Number of bottleneck dimensions
+        alpha (float): controls the trade-off between the lasso (alpha = 1) and the ridge (alpha = 0). Leave at 0
+        fullReturn (bool): If True, returns the full projection matrices, otherwise only the R2
+    
+    Returns:
+        r2 (float): R2 value, explained variance through the bottleneck dimensions
+        w, v (np.ndarray): Projection matrices
+        Zx, Zy (np.ndarray): Projected data
+    
+    Signature:
+        r2 = rrr(X, Y, rank=2)
+        w, v, r2, Zx, Zy = rrr(X, Y, rank=2, alpha=0, fullReturn=True)
+    """
+    assert X.shape[0] == Y.shape[0], \
+        "Number of samples must match between X and Y"
+    U,s,V = np.linalg.svd(X, full_matrices=False)
+    B = V.T @ np.diag(s/(s**2 + alpha*X.shape[0])) @ U.T @ Y
+    U,s,V = np.linalg.svd(X@B, full_matrices=False)
+    w = B @ V.T[:,:rank]
+    v = V.T[:,:rank]
+
+    pos = np.argmax(np.abs(v), axis=0)
+    flips = np.sign(v[pos, range(v.shape[1])])
+    
+    v = v * flips
+    w = w * flips
+    r2 = 1 - np.sum((Y - X @ w @ v.T)**2) / np.sum(Y**2)
+
+    if not fullReturn:
+        return r2
+
+    # Project
+    Zx = X @ w
+    Zy = Y @ v
+    
+    return w, v, r2, Zx, Zy
+
 
 def procrustes_wrapper(A: np.ndarray, B: np.ndarray, fullReturn=False):
     """Procrustes alignment wrapper based on `scipy.spatial.procrustes`.
@@ -307,3 +355,19 @@ def VAF_pc_cc_pyal2(df1:pd.DataFrame, field1: str, epoch1, target1: int,
 
     return VAFs1, VAFs2, R
 
+if "__name__" == "__main__":
+    "rrr test"
+    df = pyal.mat2dataframe(r'C:\data\monkey-data\Chewie_CO_FF_2016-10-13.mat', shift_idx_fields=True)
+
+    df = pyal.add_firing_rates(df, method='bin')
+    df = pyal.restrict_to_interval(df, start_point_name='idx_movement_on', end_point_name='idx_trial_end')
+    X = df['M1_rates'][100]
+    Y = df['PMd_rates'][100]
+    w, v, r2, Zx, Zy = rrr(X, Y, rank=10, alpha=0, fullReturn=True)
+
+    print(df['M1_rates'][0].shape, df['PMd_rates'][0].shape)
+    plt.plot(Zx, label='M1')
+    plt.plot(Zy, label='PMd')
+    plt.legend()
+    print(f"R^2={r2}")
+    plt.show()
