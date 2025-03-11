@@ -1,6 +1,6 @@
 "Functions to load and parse bci log files"
 
-from tools import fileTools
+from . import fileTools
 import pandas as pd
 from pathlib import Path
 
@@ -8,7 +8,7 @@ from pathlib import Path
 #MainProcess: 2025_02_22_12_14_49_231863.812970 - DEBUG: start fetch cycle: [53061648]
 
 def load_bci_log(log_path):
-    file_path = Path(file_path)
+    log_path = Path(log_path)
     with open(log_path, "r") as file:
         lines = file.readlines()
 
@@ -75,7 +75,7 @@ def load_bci_log(log_path):
 
 
 def get_bci_logs(data_path, combine=True):
-    log_files = fileTools.find_files(data_path, "log")
+    log_files = fileTools.find_file(data_path, "log")
     log_data = {}
     for log_file in log_files:
         log_data[log_file.stem] = load_bci_log(log_file)

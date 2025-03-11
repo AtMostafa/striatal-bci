@@ -1,1 +1,1 @@
-from .tools import fileTools, dataTools, utilityTools, similarity
+from .tools import fileTools, dataTools, utilityTools, similarity, logTools
