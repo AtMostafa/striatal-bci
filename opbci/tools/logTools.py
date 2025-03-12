@@ -1,8 +1,12 @@
 "Functions to load and parse bci log files"
 
 from . import fileTools
-import pandas as pd
+
+import ast
 from pathlib import Path
+
+import pandas as pd
+import numpy as np
 
 
 def load_bci_log(log_path):
@@ -84,8 +88,9 @@ def get_bci_logs(data_path, combine=True):
     return log_data
 
 
-# function to find the line contianing "start fetch cycle" and set that timestamp as 0
 def set_time_zero(log_data):
+    "function to find the line contianing 'start fetch cycle' and set that timestamp as 0"
+
     # Find the line containing "start fetch cycle"
     time_zero_line = log_data[log_data['message'].str.contains("start fetch cycle", case=False)]
     if time_zero_line.empty:
@@ -96,5 +101,27 @@ def set_time_zero(log_data):
     return log_data
 
 
-# To do
-# - extract actual values from message
+def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> dict:
+    """
+    Returns the 2D array from the DataFrame of the log files
+    This DataFrame is the output of `get_bci_logs` function.
+    The 2D array is stored in the `message` column of the DataFrame
+
+    Args:
+        df (pd.DataFrame): output of `get_bci_logs`
+        var (str): the name of the variable to be loaded, 
+        stored in the og files as 'var=[[...] \n [...] \n ...]'
+
+    Returns:
+        dict: a dictionary with the timestamp as the key (float) and the 2D array as the value (np.ndarray)
+    """
+    assert 'message' in df.columns and 'timestamp' in df.columns, \
+        "DataFrame must have 'message' and 'timestamp' columns"
+
+    df2 = df[df['message'].str.contains(var)].reset_index(drop=True)
+
+    var_series = df2['message'].str.extract(rf'{var}=(\[\[.*?\]\])')[0]
+    var_data = np.asarray([np.array(ast.literal_eval(row)) for row in var_series])
+    var_timestamp = df2['timestamp'].values.astype(float).tolist()
+    
+    return dict(zip(var_timestamp, var_data))
