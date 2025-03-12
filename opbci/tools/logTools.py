@@ -101,7 +101,7 @@ def set_time_zero(log_data):
     return log_data
 
 
-def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> dict:
+def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> tuple[list[np.ndarray], list[float]]:
     """
     Returns the 2D array from the DataFrame of the log files
     This DataFrame is the output of `get_bci_logs` function.
@@ -113,7 +113,8 @@ def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> dic
         stored in the og files as 'var=[[...] \n [...] \n ...]'
 
     Returns:
-        dict: a dictionary with the timestamp as the key (float) and the 2D array as the value (np.ndarray)
+        list: list of 2D arrays
+        list: list of corresponding timestamps
     """
     assert 'message' in df.columns and 'timestamp' in df.columns, \
         "DataFrame must have 'message' and 'timestamp' columns"
@@ -121,7 +122,33 @@ def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> dic
     df2 = df[df['message'].str.contains(var)].reset_index(drop=True)
 
     var_series = df2['message'].str.extract(rf'{var}=(\[\[.*?\]\])')[0]
-    var_data = np.asarray([np.array(ast.literal_eval(row)) for row in var_series])
+    var_data = [np.array(ast.literal_eval(row)) for row in var_series]
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
     
-    return dict(zip(var_timestamp, var_data))
+    return var_data, var_timestamp
+
+def load_1d_array_from_log_df(df: pd.DataFrame, var: str = 'spike_count') -> tuple[list[np.ndarray], list[float]]:
+    """
+    Returns the 1D array from the DataFrame of the log files
+    This DataFrame is the output of `get_bci_logs` function.
+    The 2D array is stored in the `message` column of the DataFrame
+
+    Args:
+        df (pd.DataFrame): output of `get_bci_logs`
+        var (str): the name of the variable to be loaded, 
+        stored in the log files as 'var=[...]'
+
+    Returns:
+        list: list of 1D arrays
+        list: list of corresponding timestamps
+    """
+    assert 'message' in df.columns and 'timestamp' in df.columns, \
+        "DataFrame must have 'message' and 'timestamp' columns"
+
+    df2 = df[df['message'].str.contains(f'{var}=')].reset_index(drop=True)
+
+    var_series = df2['message'].str.extract(rf'{var}=(\[.*?\])')[0]
+    var_data = [np.array(ast.literal_eval(row)) for row in var_series]
+    var_timestamp = df2['timestamp'].values.astype(float).tolist()
+    
+    return var_data, var_timestamp
