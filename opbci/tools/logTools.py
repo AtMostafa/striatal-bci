@@ -4,8 +4,6 @@ from . import fileTools
 import pandas as pd
 from pathlib import Path
 
-# LOOK FOR THIS FOR TIME 0
-#MainProcess: 2025_02_22_12_14_49_231863.812970 - DEBUG: start fetch cycle: [53061648]
 
 def load_bci_log(log_path):
     log_path = Path(log_path)
@@ -81,9 +79,22 @@ def get_bci_logs(data_path, combine=True):
         log_data[log_file.stem] = load_bci_log(log_file)
     if combine:
         log_data = pd.concat(log_data.values(), ignore_index=True)
-        log_data.sort_values(by='timestamp').reset_index(drop=True)
+        log_data = set_time_zero(log_data)
+        log_data = log_data.sort_values(by='timestamp').reset_index(drop=True)
     return log_data
 
+
+# function to find the line contianing "start fetch cycle" and set that timestamp as 0
+def set_time_zero(log_data):
+    # Find the line containing "start fetch cycle"
+    time_zero_line = log_data[log_data['message'].str.contains("start fetch cycle", case=False)]
+    if time_zero_line.empty:
+        print("No line containing 'start fetch cycle' found")
+        return log_data
+    time_zero = time_zero_line['timestamp'].values[0]
+    log_data['timestamp'] = log_data['timestamp'] - time_zero
+    return log_data
+
+
 # To do
-# - fix timestmap
 # - extract actual values from message
