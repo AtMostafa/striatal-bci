@@ -280,10 +280,3 @@ def load_single_value_from_log_df(df: pd.DataFrame, var: str = 'cursor value') -
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
     
     return var_data, var_timestamp
-
-#22211	447.119669	INFO	cursor value:1	M000_2025_03_11_11_00_Process-NODE3_decoder.log
-
-# Still working on this, I need to check if there is a =, and if there is not, look for the : (because there may be a : and an =)
-# What is the difference between:
-    #find_cca_thresholds: CCA_th=1.309355250474883	
-    #loading cca_th into Nodes: th=4.369979191304735	
