@@ -281,9 +281,24 @@ def load_single_value_from_log_df(df: pd.DataFrame, var: str = 'cursor value') -
     
     return var_data, var_timestamp
 
-#22211	447.119669	INFO	cursor value:1	M000_2025_03_11_11_00_Process-NODE3_decoder.log
 
-# Still working on this, I need to check if there is a =, and if there is not, look for the : (because there may be a : and an =)
-# What is the difference between:
-    #find_cca_thresholds: CCA_th=1.309355250474883	
-    #loading cca_th into Nodes: th=4.369979191304735	
+
+def load_channel_map(df: pd.DataFrame) -> dict:
+    """
+    Returns the channel map from the DataFrame of the log files
+    This DataFrame is the output of `get_bci_logs` function.
+    The channel map is stored in the `message` column of the DataFrame
+
+    Args:
+        df (pd.DataFrame): output of `get_bci_logs`
+
+    Returns:
+        dict: dict containing channel map with the area as the key and the channel numbers as the values in a numpy array
+    """
+    assert 'message' in df.columns, "DataFrame must have 'message' column"
+
+    df2 = df[df['message'].str.contains('Chmap')].reset_index(drop=True)
+    chmap_list = ast.literal_eval(df2['message'][0].split('=')[1])  # Get the value after '='
+    chmap_dict = {key: np.array(value) for key, value in chmap_list[0].items()}  # Convert to NumPy arrays
+
+    return chmap_dict
