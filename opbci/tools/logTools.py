@@ -1,6 +1,7 @@
 "Functions to load and parse bci log files"
 
 from . import fileTools
+from .. import params
 
 import ast
 from pathlib import Path
@@ -148,6 +149,51 @@ def set_time_zero(log_data: pd.DataFrame) -> pd.DataFrame:
     time_zero = time_zero_line['timestamp'].values[0]
     log_data['timestamp'] = log_data['timestamp'] - time_zero
     return log_data
+
+
+def load_log_data(
+    session_name_or_path: Path | str,
+    var: str = 'spike_count',
+    loading_func: callable = None
+):
+    """
+    This is a wrapper function to load the variable `var` from the log files of a session
+    variable must be either saved as a 1D array, a 2D array, or a single value
+
+    Args:
+        session_name_or_path (Path or str): 
+        the path to the session directory 'C:\data\raw\M000\M000_2025_10_11_12_13',
+        or the session name only 'M000_2025_10_11_12_13'
+        
+        var (str): the name of the variable to be loaded
+
+    Returns:
+        all the returned values, depending on the variable type
+        consult `logTools.load_1d_array_from_log_df`
+    """
+    session_name_or_path = Path(session_name_or_path)
+    if session_name_or_path.is_absolute() and session_name_or_path.exists():
+        session = session_name_or_path
+    else:  # session_name_or_path is the session name
+        animal = str(session_name_or_path)[:4]
+        session = params.root / "raw" / animal / session_name_or_path
+    
+    log_df = get_bci_logs(session)
+    
+    if loading_func:
+        return loading_func(log_df, var)
+    
+    # functions that will try to load the data in order of priority
+    worker_functions = (load_1d_array_from_log_df,
+                        load_2d_array_from_log_df,
+                        load_single_value_from_log_df)
+    
+    for func in worker_functions:
+        try:
+            return func(log_df, var)
+        except:
+            continue
+    raise RuntimeError("None of the worker funcitons executed successfully")
 
 
 def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> tuple[list[np.ndarray], list[float]]:
