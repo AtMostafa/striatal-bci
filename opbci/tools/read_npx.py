@@ -310,7 +310,10 @@ def GainCorrectIM(dataArray, chanList, meta):
 # Fortran ordering is used to match the MATLAB version
 # of these tools.
 #
-def makeMemMapRaw(binFullPath, meta):
+def makeMemMapRaw(binFullPath, meta=None):
+    if not meta:
+        meta = readMeta(binFullPath)
+
     nChan = int(meta['nSavedChans'])
     nFileSamp = int(int(meta['fileSizeBytes'])/(2*nChan))
     print("nChan: %d, nFileSamp: %d" % (nChan, nFileSamp))
