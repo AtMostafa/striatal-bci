@@ -1,3 +1,7 @@
 {
-    "git.autofetch": "all"
+    "git.autofetch": "all",
+    "jupyter.widgetScriptSources": [
+        "jsdelivr.com",
+        "unpkg.com"
+    ]
 }
