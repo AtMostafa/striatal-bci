@@ -32,6 +32,7 @@ class bci_session:
         # Private attributes
         self._df = None  # the log dataframe
         self._pyal = None  # the pyaldata object
+        self._chmap = None  # the channel map
         
     @property
     def df(self):
@@ -54,7 +55,8 @@ class bci_session:
     
     def load_pyal(self):
         "load the pyaldata object from the session and add the `self._pyal` to the object"
-        pyaldata_path = fileTools.find_file(self.session_path, '.mat')  #TODO: check with the new function
+        pyaldata_path = fileTools.find_file(self.session_path, '.mat')
+        #TODO: check with the new function
         self._pyal = pyal.mat2dataframe(self.session_path, shift_idx_fields=False)
         return self._pyal
 
@@ -78,6 +80,17 @@ class bci_session:
                 except:
                     pass
         return getattr(self, var+'_data'), getattr(self, var+'_time')
+
+    @property
+    def chmap(self):
+        "returns the channel map of the session"
+        if self._chmap is not None:
+            return self._chmap
+        self._chmap = logTools.load_channel_map(self.df)
+        return self._chmap
+            
+
+
 
 
 def summary(df):
