@@ -275,7 +275,7 @@ def load_single_value_from_log_df(df: pd.DataFrame, var: str = 'cursor value') -
         var_series = df2['message'].str.extract(rf'{var}:(\S+)')[0]
     else:
         var_series = df2['message'].str.extract(rf'{var}=(\S+)')[0]
-                  
+
     var_data = var_series.values.astype(float).tolist()
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
     
