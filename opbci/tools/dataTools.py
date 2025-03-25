@@ -58,6 +58,27 @@ class bci_session:
         self._pyal = pyal.mat2dataframe(self.session_path, shift_idx_fields=False)
         return self._pyal
 
+    def get_log_data(self, var: str):
+        """
+        get the data `var` from the logs
+        The output is the same as the output of `logTools.load_log_data`.
+        The `self` also stores the results in `self.var_data` and `self.var_time`.        
+        """
+        # functions that will try to load the data in order of priority
+        worker_functions = (logTools.load_1d_array_from_log_df,
+                            logTools.load_2d_array_from_log_df,
+                            logTools.load_single_value_from_log_df)
+        if getattr(self, var+'_data', None) is None:  # attribute not already loaded
+            for func in worker_functions:
+                try:
+                    data, time = func(self.df, var)
+                    setattr(self, var+'_data', data)
+                    setattr(self, var+'_time', time)
+                    break
+                except:
+                    pass
+        return getattr(self, var+'_data'), getattr(self, var+'_time')
+
 
 def summary(df):
     "prints a summary of monkey task datasets"
