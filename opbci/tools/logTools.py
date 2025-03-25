@@ -217,7 +217,8 @@ def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> tup
     df2 = df[df['message'].str.contains(var)].reset_index(drop=True)
 
     var_series = df2['message'].str.extract(rf'{var}=(\[\[.*?\]\])')[0]
-    var_data = [np.array(ast.literal_eval(row)) for row in var_series]
+    filtered_var_series = var_series[var_series.apply(lambda x: isinstance(x, str) or not pd.isna(x))]
+    var_data = [np.array(ast.literal_eval(row)) for row in filtered_var_series]
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
     
     return var_data, var_timestamp
