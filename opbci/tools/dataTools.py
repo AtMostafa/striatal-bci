@@ -1,4 +1,6 @@
 import pathlib, pickle
+from pathlib import Path
+import datetime
 import numpy as np
 import pandas as pd
 import pyaldata as pyal
@@ -9,6 +11,52 @@ import pyaldata as pyal
 import pandas as pd
 from sklearn.decomposition import PCA
 import pickle
+import logTools, fileTools
+
+
+class bci_session:
+    """
+    This class is meant to represent a session of opBCI data acquisition.
+    
+    Example: session = bci_session('/data/raw/M000/M000_2025_03_14_18_30')
+    """
+    def __init__(self, session_path: Path):
+        session_path = Path(session_path)
+        assert session_path.exists(), f"{session_path} does not exist."
+        assert session_path.is_dir(), f"{session_path} is not a directory."
+        # Public attributes
+        self.session_path = session_path
+        self.session = session_path.name
+        self.animal = self.session[:4]
+        self.datetime = datetime.datetime.strptime(self.session[5:],'%Y_%m_%d_%H_%M')
+        # Private attributes
+        self._df = None  # the log dataframe
+        self._pyal = None  # the pyaldata object
+        
+    @property
+    def df(self):
+        "log dataframe of the session"
+        if self._df is None:
+            self.load_logs()
+        return self._df
+    
+    @property
+    def pyal(self):
+        "pyaldata object of the session"
+        if self._pyal is None:
+            self.load_pyal()
+        return self._pyal
+
+    def load_logs(self):
+        "load the logs from the session and add the `self.df` to the object"
+        self._df = logTools.get_bci_logs(self.session_path)
+        return self._df
+    
+    def load_pyal(self):
+        "load the pyaldata object from the session and add the `self._pyal` to the object"
+        pyaldata_path = fileTools.find_file(self.session_path, '.mat')  #TODO: check with the new function
+        self._pyal = pyal.mat2dataframe(self.session_path, shift_idx_fields=False)
+        return self._pyal
 
 
 def summary(df):
