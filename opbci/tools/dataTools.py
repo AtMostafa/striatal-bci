@@ -11,7 +11,7 @@ import pyaldata as pyal
 import pandas as pd
 from sklearn.decomposition import PCA
 import pickle
-import logTools, fileTools
+from . import logTools, fileTools
 
 
 class bci_session:
