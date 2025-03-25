@@ -70,15 +70,20 @@ class bci_session:
         worker_functions = (logTools.load_1d_array_from_log_df,
                             logTools.load_2d_array_from_log_df,
                             logTools.load_single_value_from_log_df)
+        finished = False
         if getattr(self, var+'_data', None) is None:  # attribute not already loaded
             for func in worker_functions:
                 try:
                     data, time = func(self.df, var)
                     setattr(self, var+'_data', data)
                     setattr(self, var+'_time', time)
+                    finished = True
                     break
                 except:
                     pass
+            if not finished:
+                raise ValueError(f'could not find {var} in the logs')
+
         return getattr(self, var+'_data'), getattr(self, var+'_time')
 
     @property
