@@ -55,9 +55,8 @@ class bci_session:
     
     def load_pyal(self):
         "load the pyaldata object from the session and add the `self._pyal` to the object"
-        pyaldata_path = fileTools.find_file(self.session_path, '.mat')
-        #TODO: check with the new function
-        self._pyal = pyal.mat2dataframe(self.session_path, shift_idx_fields=False)
+        self._pyal = pyal.load_pyaldata(self.session_path)
+        print(self._pyal)
         return self._pyal
 
     def get_log_data(self, var: str):
