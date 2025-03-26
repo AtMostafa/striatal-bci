@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opbci"
+version = "0.1.0"
+description = "Python package for the analysis of the decorrelation BCI project"
+requires-python = ">=3.12"  # Or your minimum Python version
+
+[tool.setuptools.packages.find]
+where = ["."]  # Optional, defaults to "."
