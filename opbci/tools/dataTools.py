@@ -20,7 +20,7 @@ class bci_session:
     
     Example: session = bci_session('/data/raw/M000/M000_2025_03_14_18_30')
     """
-    def __init__(self, session_path: Path):
+    def __init__(self, session_path: Path | str):
         session_path = Path(session_path)
         assert session_path.exists(), f"{session_path} does not exist."
         assert session_path.is_dir(), f"{session_path} is not a directory."
