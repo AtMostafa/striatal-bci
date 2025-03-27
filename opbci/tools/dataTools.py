@@ -33,7 +33,10 @@ class bci_session:
         self._df = None  # the log dataframe
         self._pyal = None  # the pyaldata object
         self._chmap = None  # the channel map
-        
+
+    def __repr__(self):
+        return f"bci_session ({self.session_path})"
+
     @property
     def df(self):
         "log dataframe of the session"
