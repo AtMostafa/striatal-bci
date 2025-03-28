@@ -221,6 +221,7 @@ def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> tup
     var_data = [np.array(ast.literal_eval(row)) for row in filtered_var_series]
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
     
+    assert len(var_data) > 0, f"Variable '{var}' not found in the log file"
     return var_data, var_timestamp
 
 def load_1d_array_from_log_df(df: pd.DataFrame, var: str = 'spike_count') -> tuple[list[np.ndarray], list[float]]:
@@ -246,7 +247,8 @@ def load_1d_array_from_log_df(df: pd.DataFrame, var: str = 'spike_count') -> tup
     var_series = df2['message'].str.extract(rf'{var}=(\[.*?\])')[0]
     var_data = [np.array(ast.literal_eval(row)) for row in var_series]
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
-    
+
+    assert len(var_data) > 0, f"Variable '{var}' not found in the log file"
     return var_data, var_timestamp
 
 
@@ -280,6 +282,7 @@ def load_single_value_from_log_df(df: pd.DataFrame, var: str = 'cursor value') -
     var_data = var_series.values.astype(float).tolist()
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
     
+    assert len(var_data) > 0, f"Variable '{var}' not found in the log file"
     return var_data, var_timestamp
 
 
