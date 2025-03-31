@@ -4,8 +4,10 @@ import platform
 import matplotlib
 import numpy as np
 
+from .tools.utilityTools import get_repo_root
+
 # Global params
-repoPath = pathlib.Path.cwd()
+repoPath = get_repo_root()
 root = pathlib.Path(r"C:\data") if platform.system() == 'Windows' else pathlib.Path('/data')
 figPath = repoPath / 'opbci' / 'pdfs'
 

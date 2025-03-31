@@ -2,6 +2,19 @@ import matplotlib.pyplot as plt
 import numpy as np
 import os, time
 from functools import wraps
+import subprocess
+from pathlib import Path
+
+
+def get_repo_root() -> Path:
+    try:
+        root = subprocess.check_output(
+            ['git', 'rev-parse', '--show-toplevel'],
+            stderr=subprocess.DEVNULL
+        ).decode().strip()
+        return Path(root).resolve()
+    except subprocess.CalledProcessError:
+        raise RuntimeError("Not inside a Git repository.")
 
 
 def phantom_axes(ax):
