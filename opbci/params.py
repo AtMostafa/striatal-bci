@@ -1,11 +1,12 @@
 import pathlib
 import string
+import platform
 import matplotlib
 import numpy as np
 
 # Global params
 repoPath = pathlib.Path.cwd()
-root = pathlib.Path(r"C:\data")
+root = pathlib.Path(r"C:\data") if platform.system() == 'Windows' else pathlib.Path('/data')
 figPath = repoPath / 'opbci' / 'pdfs'
 
 LargeFig = (7,8)
