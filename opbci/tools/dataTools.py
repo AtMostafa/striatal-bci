@@ -35,7 +35,7 @@ class bci_session:
         self._chmap = None  # the channel map
 
     def __repr__(self):
-        return f"bci_session ({self.session_path})"
+        return f"bci_session({self.session_path})"
 
     @property
     def df(self):
@@ -59,7 +59,6 @@ class bci_session:
     def load_pyal(self):
         "load the pyaldata object from the session and add the `self._pyal` to the object"
         self._pyal = pyal.load_pyaldata(self.session_path)
-        print(self._pyal)
         return self._pyal
 
     def get_log_data(self, var: str):
@@ -97,8 +96,6 @@ class bci_session:
         self._chmap = logTools.load_channel_map(self.df)
         return self._chmap
             
-
-
 
 
 def summary(df):
