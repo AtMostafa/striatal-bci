@@ -12,6 +12,7 @@ import pandas as pd
 from sklearn.decomposition import PCA
 import pickle
 from . import logTools, fileTools
+from .. import params
 
 
 class bci_session:
@@ -20,10 +21,19 @@ class bci_session:
     
     Example: session = bci_session('/data/raw/M000/M000_2025_03_14_18_30')
     """
-    def __init__(self, session_path: Path | str):
-        session_path = Path(session_path)
-        assert session_path.exists(), f"{session_path} does not exist."
-        assert session_path.is_dir(), f"{session_path} is not a directory."
+    def __init__(self, session_path_or_name: Path | str):
+        """
+        Parameters
+        ----------
+        `session_path_or_name`: path to the session directory or the name of the session.
+        """
+        session_path = Path(session_path_or_name)
+        if (not session_path.exists()) or (not session_path.is_dir()):
+            # if the session_path is not a directory, we assume it's a name
+            session_path = params.root / 'raw' / session_path_or_name[:4] / session_path_or_name
+            if not session_path.exists() or not session_path.is_dir():
+                raise ValueError(f"Session {session_path_or_name} not found")
+            
         # Public attributes
         self.session_path = session_path
         self.session = session_path.name
