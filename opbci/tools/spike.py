@@ -53,8 +53,8 @@ def get_fr(
     kernel_len_samples = 2 * half_win_duration_samples + 1
 
     # Check if kernel length is sensible compared to data length
-    assert kernel_len_samples >= spike_train.shape[0], \
-            f"Calculated kernel length ({kernel_len_samples}) is >= data length ({spike_train.shape[0]}). "
+    assert kernel_len_samples <= spike_train.shape[0], \
+            f"Calculated kernel length ({kernel_len_samples}) is > data length ({spike_train.shape[0]}). "
 
     # 3. Generate and Normalize Gaussian Kernel
     kernel = gaussian(M=kernel_len_samples, std=sigma_samples)
