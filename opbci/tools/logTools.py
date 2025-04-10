@@ -116,6 +116,8 @@ def get_bci_logs(data_path: str, combine: bool = True):
     log_data = {}
     # Load each log file into a common dictionary
     for log_file in log_files:
+        if 'Process' not in log_file.stem:
+            continue
         log_data[log_file.stem] = load_bci_log_file(log_file)
     if combine:
         # concatenate the dictionary of logs pd.DataFrame into a single pd.DataFrame
