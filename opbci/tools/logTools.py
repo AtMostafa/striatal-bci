@@ -158,7 +158,7 @@ def load_log_data(
     var: str = 'spike_count',
     loading_func: callable = None
 ):
-    """
+    r"""
     This is a wrapper function to load the variable `var` from the log files of a session
     variable must be either saved as a 1D array, a 2D array, or a single value
 
