@@ -15,7 +15,7 @@ class bci_session:
     """
     This class is meant to represent a session of opBCI data acquisition.
     
-    Example: session = bci_session('/data/raw/M000/M000_2025_03_14_18_30')
+    Example: session = bci_session('M000_2025_03_14_18_30')
     """
     def __init__(self, session_path_or_name: Path | str):
         """
@@ -39,6 +39,7 @@ class bci_session:
         self._df = None  # the log dataframe
         self._pyal = None  # the pyaldata object
         self._chmap = None  # the channel map
+        self._hold_times = None  # the hold times
 
     def __repr__(self):
         return f"bci_session({self.session_path})"
@@ -56,6 +57,13 @@ class bci_session:
         if self._pyal is None:
             self.load_pyal()
         return self._pyal
+    
+    @property
+    def hold_times(self):
+        "hold times of the session"
+        if self._hold_times is None:
+            self._hold_times = self.get_hold_times()
+        return self._hold_times
 
     def load_logs(self):
         "load the logs from the session and add the `self.df` to the object"
@@ -101,7 +109,19 @@ class bci_session:
             return self._chmap
         self._chmap = logTools.load_channel_map(self.df)
         return self._chmap
-            
+
+    def get_hold_times(self) -> np.ndarray:
+        """
+        get the hold times of the session
+        The output is a numpy array with the hold times.
+        """
+        cur_val, cur_t = self.get_log_data("cursor_value")
+        th_x = []
+        for val0, val1, t0, t1 in zip(cur_val[:-1], cur_val[1:], cur_t[:-1], cur_t[1:]):
+            if val0 == 1 and val1 == 0:
+                th_x.append(t1-t0)
+        self._hold_times = np.array(th_x)
+        return self._hold_times
 
 
 def summary(df):
