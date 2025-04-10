@@ -1,4 +1,5 @@
-import pathlib, pickle
+import pathlib
+import pickle
 from pathlib import Path
 import datetime
 import numpy as np
@@ -6,12 +7,7 @@ import pandas as pd
 import pyaldata as pyal
 from sklearn.decomposition import PCA
 from typing import Callable
-import numpy as np
-import pyaldata as pyal
-import pandas as pd
-from sklearn.decomposition import PCA
-import pickle
-from . import logTools, fileTools
+from . import logTools
 from .. import params
 
 
@@ -218,7 +214,7 @@ def get_data_array(data_list: list[pd.DataFrame], epoch: Callable =None , area: 
         df_ = pyal.restrict_to_interval(df, epoch_fun=epoch) if epoch is not None else df
         rates = np.concatenate(df_[field].values, axis=0)
         rates_model = model.fit(rates)
-        df_ = pyal.apply_dim_reduce_model(df_, rates_model, field, '_pca');
+        df_ = pyal.apply_dim_reduce_model(df_, rates_model, field, '_pca')
 
         for targetIdx,target in enumerate(target_ids):
             df__ = pyal.select_trials(df_, df_.target_id==target)
