@@ -303,7 +303,7 @@ def load_channel_map(df: pd.DataFrame) -> dict:
     """
     assert 'message' in df.columns, "DataFrame must have 'message' column"
 
-    df2 = df[df['message'].str.contains('Chmap')].reset_index(drop=True)
+    df2 = df[df['message'].str.contains('Chmap={')].reset_index(drop=True)
     chmap_list = ast.literal_eval(df2['message'][0].split('=')[1])  # Get the value after '='
     try: # old chmap until M056
         chmap_dict = {key: np.array(value) for key, value in chmap_list[0].items()}  # Convert to NumPy arrays
