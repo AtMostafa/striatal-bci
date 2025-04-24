@@ -9,6 +9,7 @@ from .tools.utilityTools import get_repo_root
 # Global params
 repoPath = get_repo_root()
 root = pathlib.Path(r"C:\data") if platform.system() == 'Windows' else pathlib.Path('/data')
+rds = pathlib.Path(r"X:\live") if platform.system() == 'Windows' else pathlib.Path('/rds')
 figPath = repoPath / 'opbci' / 'pdfs'
 
 LargeFig = (7,8)
