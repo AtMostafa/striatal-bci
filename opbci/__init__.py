@@ -1,2 +1,2 @@
 from . import params
-from .tools import fileTools, dataTools, utilityTools, similarity, logTools, spike
+from .tools import pyalTools, fileTools, dataTools, utilityTools, similarity, logTools, spike

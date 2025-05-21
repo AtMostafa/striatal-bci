@@ -345,3 +345,4 @@ def sliding_window_view(arr: np.ndarray,
     new_strides = (step * arr.strides[0], arr.strides[0], arr.strides[1])
 
     return as_strided(arr, shape=new_shape, strides=new_strides, writeable=False)
+
