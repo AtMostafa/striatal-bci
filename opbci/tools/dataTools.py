@@ -26,7 +26,7 @@ class bci_session:
         session_path = Path(session_path_or_name)
         if (not session_path.exists()) or (not session_path.is_dir()):
             # if the session_path is not a directory, we assume it's a name
-            session_path = params.root / 'raw' / session_path_or_name[:4] / session_path_or_name
+            session_path = params.root / 'raw' / session_path.name[:4] / session_path_or_name
             if not session_path.exists() or not session_path.is_dir():
                 raise ValueError(f"Session {session_path_or_name} not found")
             
