@@ -5,6 +5,8 @@ import numpy as np
 import pyaldata as pyal
 from sklearn.decomposition import PCA
 
+from ..config import defs
+
 
 def preprocess_pyaldata(df, remove_first_trial=True, min_len_trial=2, remove_mua=True):
     """This will preprocess the pyal data for the usual analysis
@@ -49,7 +51,7 @@ def preprocess_pyaldata(df, remove_first_trial=True, min_len_trial=2, remove_mua
     return df
 
 
-def preproces_neuraldata(df, low_firing_threshold=1, smooth_std=0.03):
+def preprocess_neuraldata(df, low_firing_threshold=1, smooth_std=0.03):
     """
     This function will preprocess the neural data for the usual analysis
     
@@ -65,13 +67,18 @@ def preproces_neuraldata(df, low_firing_threshold=1, smooth_std=0.03):
     # Find spikes columns    
     areas = [col.split("_")[0] for col in df.columns if col.endswith('_spikes')]
 
-    # Remove low firing neurons and transform the square-root transform signals
+    # Remove low firing neurons 
     for area in areas:
         df = pyal.remove_low_firing_neurons(df, area + "_spikes",  low_firing_threshold)
-        df = pyal.transform_signal(df, area + "_spikes",  'sqrt')
+    
+    df = pyal.combine_time_bins(df, int(defs.BIN_SIZE/df.bin_size[0]))
+    
+    # SQRT transform the spikes 
+    for area in areas:
+        df = pyal.sqrt_transform_signal(df, area + "_spikes")
             
     # Smooth signals to get the firing rates
-    df = pyal.add_firing_rates(df, 'smooth', smooth_std)
+    df= pyal.add_firing_rates(df, 'smooth', std=0.05)
     
     return df
 
