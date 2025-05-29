@@ -1,9 +1,10 @@
+"# This is a collection of usuful functions to use on pyaldata"
+
 import pandas as pd
 import numpy as np
 import pyaldata as pyal
 from sklearn.decomposition import PCA
 
-# This is a collection of usuful functions to use on pyaldata
 
 def preprocess_pyaldata(df, remove_first_trial=True, min_len_trial=2, remove_mua=True):
     """This will preprocess the pyal data for the usual analysis
@@ -35,7 +36,7 @@ def preprocess_pyaldata(df, remove_first_trial=True, min_len_trial=2, remove_mua
     
     # Remove trials with len < min_let_trial
     df = df.drop(df[df['trial_length'] < min_len_trial].index).reset_index(drop=True)  
-             
+
     # Remove untis labeled as mua from all the areas    
     if remove_mua:
         areas = [col.split("_")[0] for col in df.columns if col.endswith('_spikes')] 
@@ -45,8 +46,8 @@ def preprocess_pyaldata(df, remove_first_trial=True, min_len_trial=2, remove_mua
             df[area+"_unit_guide"] = df[area+"_unit_guide"].apply(lambda arr: arr[not_mua,:])
             df[area+"_chan_best"] = df[area+"_chan_best"].apply(lambda arr: arr[not_mua])
             df[area+"_KSLabel"] = df[area+"_KSLabel"].apply(lambda lst: lst[not_mua])
-         
     return df
+
 
 def pyal_info(df):
     """
@@ -57,7 +58,8 @@ def pyal_info(df):
     """
     _= [print('Neurons in',col, ': ', df[col][0].shape[1]) for col in df.columns if col.endswith('spikes')]
     _= [print('Trials of', trial_name, ': ', np.sum(df['trial_name']==trial_name)) for trial_name in set(df['trial_name'])]
-    
+
+
 def preproces_neuraldata(df, low_firing_threshold=1, smooth_std=0.03):
     """
     This function will preprocess the neural data for the usual analysis
@@ -96,12 +98,12 @@ def do_pca(df, pca_dims = 10):
     OUTPUT
     df(pandas dataframe): pyaldata dataframe with the new fields "_pca"  
     """
-   
+
     # Find rates columns    
     areas = [col.split("_")[0] for col in df.columns if col.endswith('_rates')]
 
     # Do PCA on the firing rates
     for area in areas:
         df = pyal.dim_reduce(df, PCA(pca_dims), area + "_rates", area + "_pca")
-      
+
     return df
