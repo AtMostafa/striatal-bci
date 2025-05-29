@@ -49,17 +49,6 @@ def preprocess_pyaldata(df, remove_first_trial=True, min_len_trial=2, remove_mua
     return df
 
 
-def pyal_info(df):
-    """
-    This function will print useful information about the pyaldata dataframe
-    
-    INPUTS
-    df(pandas dataframe): pyaldata dataframe
-    """
-    _= [print('Neurons in',col, ': ', df[col][0].shape[1]) for col in df.columns if col.endswith('spikes')]
-    _= [print('Trials of', trial_name, ': ', np.sum(df['trial_name']==trial_name)) for trial_name in set(df['trial_name'])]
-
-
 def preproces_neuraldata(df, low_firing_threshold=1, smooth_std=0.03):
     """
     This function will preprocess the neural data for the usual analysis
@@ -107,3 +96,14 @@ def do_pca(df, pca_dims = 10):
         df = pyal.dim_reduce(df, PCA(pca_dims), area + "_rates", area + "_pca")
 
     return df
+
+def pyal_info(df):
+    """
+    This function will print useful information about the pyaldata dataframe
+    
+    INPUTS
+    df(pandas dataframe): pyaldata dataframe
+    """
+    _= [print('Neurons in',col, ': ', df[col][0].shape[1]) for col in df.columns if col.endswith('spikes')]
+    _= [print('Trials of', trial_name, ': ', np.sum(df['trial_name']==trial_name)) for trial_name in set(df['trial_name'])]
+
