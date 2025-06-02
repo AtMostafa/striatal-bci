@@ -22,7 +22,7 @@
                 "good_reward": true,
                 "has_feedback": false,
                 "spikeglx_crashed": true,
-                "is_good": true,
+                "is_good": false,
                 "has_m2": false
             },
             {
@@ -33,8 +33,8 @@
                 "has_catch": false,
                 "good_reward": true,
                 "has_feedback": false,
-                "spikeglx_crashed": false,
-                "is_good": true,
+                "spikeglx_crashed": true,
+                "is_good": false,
                 "has_m2": false
             },
             {
@@ -67,10 +67,10 @@
                     200
                 ],
                 "has_catch": false,
-                "good_reward": true,
+                "good_reward": false,
                 "has_feedback": false,
                 "spikeglx_crashed": false,
-                "is_good": true,
+                "is_good": false,
                 "has_m2": false
             },
             {
@@ -372,8 +372,8 @@
                 "has_catch": true,
                 "good_reward": true,
                 "has_feedback": false,
-                "spikeglx_crashed": false,
-                "is_good": true,
+                "spikeglx_crashed": true,
+                "is_good": false,
                 "has_m2": false
             },
             {
@@ -394,10 +394,10 @@
                     300
                 ],
                 "has_catch": true,
-                "good_reward": true,
+                "good_reward": false,
                 "has_feedback": false,
                 "spikeglx_crashed": false,
-                "is_good": true,
+                "is_good": false,
                 "has_m2": false
             },
             {
@@ -458,10 +458,10 @@
                     200
                 ],
                 "has_catch": false,
-                "good_reward": true,
+                "good_reward": false,
                 "has_feedback": false,
                 "spikeglx_crashed": false,
-                "is_good": true,
+                "is_good": false,
                 "has_m2": false
             },
             {
@@ -485,7 +485,7 @@
                 "good_reward": false,
                 "has_feedback": false,
                 "spikeglx_crashed": false,
-                "is_good": true,
+                "is_good": false,
                 "has_m2": false
             },
             {
@@ -554,6 +554,18 @@
                     500
                 ],
                 "has_catch": true,
+                "good_reward": false,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "is_good": false,
+                "has_m2": false
+            },
+            {
+                "session_name": "M071_2025_05_29_10_30",
+                "hold_duration": [
+                    500
+                ],
+                "has_catch": true,
                 "good_reward": true,
                 "has_feedback": false,
                 "spikeglx_crashed": false,
@@ -561,7 +573,7 @@
                 "has_m2": false
             },
             {
-                "session_name": "M071_2025_05_29_10_30",
+                "session_name": "M071_2025_05_30_11_00",
                 "hold_duration": [
                     500
                 ],
