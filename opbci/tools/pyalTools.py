@@ -7,6 +7,135 @@ from sklearn.decomposition import PCA
 
 from ..config import defs
 
+def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
+    """ 
+    Convert a DataFrame from BND's pyaldata format to a trial-based DataFrame.
+    """
+    FIXED_COLS_SUFFIX = (
+        '_chan_best',
+        '_unit_guide',
+        '_KSLabel',
+        'animal',
+        'session',
+        'bin_size'
+    )
+    SPIKE_COLS_SUFFIX = '_spikes'
+
+    cols = df.columns
+
+    idx_cols = [c for c in cols if c.startswith('idx_')]  #temp
+
+    print_idx_cols = []  # temp
+    print_cols = []
+    for c in idx_cols:
+        if c.replace('idx_', 'values_') in cols:
+            print_cols.append((c, c.replace('idx_', 'values_')))
+            print_idx_cols.append(c)
+
+    event_cols = [c for c in idx_cols if c not in print_idx_cols and c != 'idx_trial_start' and c != 'idx_trial_end']
+
+
+    assert df.trial_name[0] == 'trial', "Expected `trial_name` of the first row to be 'trial'"
+
+    new_idx_cols = ['idx_'+name for name in np.unique(df['trial_name'].to_numpy()) if name !='trial']
+
+    # define the new dataFrame
+    df2 = pd.DataFrame(columns=df.columns.to_list() + new_idx_cols)
+    df2.drop('trial_name', axis=1, inplace=True)  # remove the trial_name column
+    df2['reward'] = False
+    df2['catch'] = False
+    df2 = df2.astype({'reward': 'bool', 'catch': 'bool'})
+
+    # Find the df chunks from one trial to the next
+    trial_indices = df.index[df['trial_name'] == 'trial'].tolist()
+    # Add the end index (length of DataFrame) to simplify slicing
+    trial_indices.append(len(df))
+
+    data_for_df2 = []  # list to hold the data for the new DataFrame
+    for i in range(len(trial_indices)-1):
+        chunk = df.iloc[trial_indices[i]:trial_indices[i+1]]
+        assert chunk['trial_name'].values[0] == 'trial'
+        
+        row_dict = dict.fromkeys(df2.columns, None)
+        # Fill all the columns
+        for col in df2.columns:
+            if col == 'reward':
+                row_dict[col] = True if 'reward' in chunk['trial_name'].values else False
+            elif col == 'catch':
+                row_dict[col] = True if 'catch_cursor_match' in chunk['trial_name'].values else False
+            # Fixed cols
+            elif any([col.endswith(suffix) for suffix in FIXED_COLS_SUFFIX]):
+                row_dict[col] = chunk[col].values[0]
+            elif col == 'trial_id':
+                row_dict[col] = len(data_for_df2)
+            elif col == 'trial_length':
+                row_dict[col] = np.sum(chunk['trial_length'].to_numpy())
+            elif col == 'idx_trial_start':
+                row_dict[col] = chunk.at[chunk.index[0], 'idx_trial_start']
+                row_dict['idx_trial_end'] = chunk.at[chunk.index[-1], 'idx_trial_end']
+            elif col == 'idx_trial_end':
+                pass  # already set above
+            elif col.endswith(SPIKE_COLS_SUFFIX):
+                row_dict[col] = np.concatenate(chunk[col].values, axis=0)
+            elif col in new_idx_cols:
+                idx = chunk.index[chunk['trial_name'] == col.removeprefix('idx_')]
+                total = []
+                if len(idx) > 0:
+                    subset = chunk.loc[:idx[0]].iloc[:-1]
+                    total = [subset['trial_length'].sum() + 1]
+                row_dict[col] = total
+            elif col in event_cols:
+                col_values = chunk[col].to_numpy()
+                trial_len = chunk['trial_length'].to_list()
+                temp = [
+                    val+offset if isinstance(val, np.ndarray) else np.array([val+offset])
+                    for val, offset in zip(col_values, np.cumsum([0]+trial_len))
+                    if isinstance(val, (int, np.integer)) or len(val) > 0
+                ]
+                row_dict[col] = np.concatenate(temp).tolist() if len(temp) > 0 else []
+            elif col in [tup[0] for tup in print_cols]:
+                # only look for idx_ cols and fix values_ col too.
+                idx = col
+                val = col.replace('idx_', 'values_')
+                idx_values = chunk[idx].to_numpy()
+                val_values = chunk[val].to_numpy()
+                trial_len = chunk['trial_length'].to_list()
+                idx_temp = [
+                    val+offset if isinstance(val, np.ndarray) else np.array([val+offset])
+                    for val, offset in zip(idx_values, np.cumsum([0]+trial_len))
+                    if isinstance(val, (int, np.integer)) or len(val) > 0
+                ]
+                row_dict[col] = np.concatenate(idx_temp).tolist() if len(idx_temp) > 0 else []
+                val_temp = [
+                    val if isinstance(val, np.ndarray) else np.array([val])
+                    for val in val_values
+                ]
+                row_dict[val] = np.concatenate(val_temp).tolist() if len(val_temp) > 0 else []
+                assert len(row_dict[val]) == len(row_dict[col])
+            elif col in [tup[1] for tup in print_cols]:
+                pass  # already set above
+            else:
+                raise ValueError(f"Unexpected column: {col}")
+        data_for_df2.append(row_dict)
+
+    df2 = pd.DataFrame(data_for_df2, columns=df2.columns)
+
+    for col in df2.columns:
+        if isinstance(df2[col][0], (np.integer, int)):
+            df2[col] = df2[col].astype(np.int64)
+        elif isinstance(df2[col][0], (np.floating, float)):
+            df2[col] = df2[col].astype(np.float64)
+        elif isinstance(df2[col][0], list):
+            df2[col] = df2[col].apply(lambda x: np.array(x))
+
+        if 'idx_' in col:
+            df2[col] = [arr.astype(np.int64) if isinstance(arr, np.ndarray) else arr for arr in df2[col]]
+        if col.endswith(SPIKE_COLS_SUFFIX):
+            df2.rename(columns={col: col.lower()}, inplace=True)
+
+    return df2
+
+
 def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=True):
     """
     This function is the general preprocessing
