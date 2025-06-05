@@ -11,7 +11,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M051_2025_02_06_15_00",
@@ -23,7 +24,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": true,
                 "is_good": false,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M051_2025_02_07_15_30",
@@ -35,7 +37,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": true,
                 "is_good": false,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M051_2025_02_08_15_30",
@@ -47,7 +50,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M051_2025_02_09_16_45",
@@ -59,7 +63,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M051_2025_02_10_16_00",
@@ -71,7 +76,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": false,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M051_2025_02_11_11_30",
@@ -83,7 +89,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M051_2025_02_12_15_30",
@@ -95,7 +102,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M051_2025_02_13_15_00",
@@ -107,7 +115,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M051_2025_02_14_15_00",
@@ -119,7 +128,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             }
         ]
     },
@@ -137,7 +147,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M052_2025_01_22_15_00",
@@ -150,7 +161,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M052_2025_01_23_15_15",
@@ -162,7 +174,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M052_2025_01_24_15_00",
@@ -174,7 +187,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M052_2025_01_25_14_30",
@@ -186,7 +200,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M052_2025_01_27_15_00",
@@ -198,7 +213,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             }
         ]
     },
@@ -214,7 +230,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_19_11_00",
@@ -226,7 +243,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_20_11_30",
@@ -238,7 +256,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_21_11_00",
@@ -250,7 +269,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_22_12_15",
@@ -262,7 +282,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_23_15_00",
@@ -274,7 +295,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_24_11_45",
@@ -286,7 +308,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_25_11_00",
@@ -298,7 +321,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_26_11_00",
@@ -310,7 +334,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": true,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_27_11_00",
@@ -322,7 +347,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_02_28_11_15",
@@ -334,7 +360,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M056_2025_03_01_11_45",
@@ -346,7 +373,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": true,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             }
         ]
     },
@@ -362,7 +390,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M066_2025_04_10_15_00",
@@ -374,7 +403,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": true,
                 "is_good": false,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M066_2025_04_11_16_00",
@@ -386,7 +416,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M066_2025_04_12_14_15",
@@ -398,7 +429,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": false,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M066_2025_04_13_13_45",
@@ -410,7 +442,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M066_2025_04_14_11_30",
@@ -422,7 +455,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M066_2025_04_15_11_45",
@@ -434,7 +468,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M066_2025_04_16_12_00",
@@ -446,7 +481,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": true
+                "has_m2": true,
+                "is_m1m1": false
             }
         ]
     },
@@ -462,7 +498,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": false,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_21_11_00",
@@ -474,7 +511,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_22_11_00",
@@ -486,7 +524,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": false,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_23_11_15",
@@ -498,7 +537,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_24_11_00",
@@ -510,7 +550,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_25_12_00",
@@ -522,7 +563,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_26_11_15",
@@ -534,7 +576,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_27_11_15",
@@ -546,7 +589,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_28_11_15",
@@ -558,7 +602,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": false,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_29_10_30",
@@ -570,7 +615,8 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
             },
             {
                 "session_name": "M071_2025_05_30_11_00",
@@ -582,7 +628,47 @@
                 "has_feedback": false,
                 "spikeglx_crashed": false,
                 "is_good": true,
-                "has_m2": false
+                "has_m2": false,
+                "is_m1m1": false
+            },
+            {
+                "session_name": "M071_2025_06_03_10_30",
+                "hold_duration": [
+                    500
+                ],
+                "has_catch": true,
+                "good_reward": false,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "is_good": true,
+                "has_m2": true,
+                "is_m1m1": false
+            },
+            {
+                "session_name": "M071_2025_06_04_11_00",
+                "hold_duration": [
+                    500
+                ],
+                "has_catch": true,
+                "good_reward": true,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "is_good": true,
+                "has_m2": false,
+                "is_m1m1": false
+            },
+            {
+                "session_name": "M071_2025_06_05_10_45",
+                "hold_duration": [
+                    500
+                ],
+                "has_catch": true,
+                "good_reward": false,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "is_good": true,
+                "has_m2": false,
+                "is_m1m1": true
             }
         ]
     }
