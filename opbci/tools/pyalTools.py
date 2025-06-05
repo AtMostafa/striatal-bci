@@ -169,13 +169,13 @@ def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=
     
     # Remove untis labeled as mua from all the areas    
     if remove_mua:
-        areas = [col.split("_")[0] for col in df.columns if col.endswith('_KSLabel')] 
+        areas = [col.split("_")[0] for col in df.columns if col.endswith('_kslabel')] 
         for area in areas:
-            not_mua = df[area+"_KSLabel"][0] != 'mua'
+            not_mua = df[area+"_kslabel"][0] != 'mua'
             df[area.lower()+"_spikes"] = df[area.lower()+"_spikes"].apply(lambda arr: arr[:, not_mua])
             df[area+"_unit_guide"] = df[area+"_unit_guide"].apply(lambda arr: arr[not_mua,:])
             df[area+"_chan_best"] = df[area+"_chan_best"].apply(lambda arr: arr[not_mua])
-            df[area+"_KSLabel"] = df[area+"_KSLabel"].apply(lambda lst: lst[not_mua])
+            df[area+"_kslabel"] = df[area+"_kslabel"].apply(lambda lst: lst[not_mua])
 
     # Find spikes columns    
     areas = [col.split("_")[0] for col in df.columns if col.endswith('_spikes')]
