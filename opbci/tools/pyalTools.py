@@ -150,6 +150,7 @@ def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=
     OUTPUTs:    
     df(pandas dataframe): preprocessed pyaldata dataframe
     """
+    df = convert_pyal_to_trial_df(df)
     # Look for the fields ending in _spikes and make sure the area name is lower case
     # Fix needed because some channelmaps were saved with caps and others without
     areas = [col.split("_")[0] for col in df.columns if col.endswith('_spikes')]
@@ -168,7 +169,7 @@ def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=
     
     # Remove untis labeled as mua from all the areas    
     if remove_mua:
-        areas = [col.split("_")[0] for col in df.columns if col.endswith('_spikes')] 
+        areas = [col.split("_")[0] for col in df.columns if col.endswith('_KSLabel')] 
         for area in areas:
             not_mua = df[area+"_KSLabel"][0] != 'mua'
             df[area+"_spikes"] = df[area+"_spikes"].apply(lambda arr: arr[:, not_mua])
