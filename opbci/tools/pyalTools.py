@@ -132,6 +132,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
             df2[col] = [arr.astype(np.int64) if isinstance(arr, np.ndarray) else arr for arr in df2[col]]
         if col.endswith(SPIKE_COLS_SUFFIX):
             df2.rename(columns={col: col.lower()}, inplace=True)
+    df2.attrs['note']= 'bnd pyal data converted by `convert_pyal_to_trial_df'
 
     return df2
 
