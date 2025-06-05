@@ -130,7 +130,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
 
         if 'idx_' in col:
             df2[col] = [arr.astype(np.int64) if isinstance(arr, np.ndarray) else arr for arr in df2[col]]
-        if col.endswith(SPIKE_COLS_SUFFIX):
+        if col.endswith(SPIKE_COLS_SUFFIX) or col.endswith(FIXED_COLS_SUFFIX):
             df2.rename(columns={col: col.lower()}, inplace=True)
     df2.attrs['note']= 'bnd pyal data converted by `convert_pyal_to_trial_df'
 
@@ -172,7 +172,7 @@ def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=
         areas = [col.split("_")[0] for col in df.columns if col.endswith('_KSLabel')] 
         for area in areas:
             not_mua = df[area+"_KSLabel"][0] != 'mua'
-            df[area+"_spikes"] = df[area+"_spikes"].apply(lambda arr: arr[:, not_mua])
+            df[area.lower()+"_spikes"] = df[area.lower()+"_spikes"].apply(lambda arr: arr[:, not_mua])
             df[area+"_unit_guide"] = df[area+"_unit_guide"].apply(lambda arr: arr[not_mua,:])
             df[area+"_chan_best"] = df[area+"_chan_best"].apply(lambda arr: arr[not_mua])
             df[area+"_KSLabel"] = df[area+"_KSLabel"].apply(lambda lst: lst[not_mua])
