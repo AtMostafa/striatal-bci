@@ -158,15 +158,7 @@ def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=
     for area in areas:
         for f in neural_fields:
             df.rename(columns={area+"_"+f: area.lower()+"_"+f}, inplace=True)
-            
-    # Remove first trial because of late bci iniziation    
-    if remove_first_trial:
-        df = df.drop(0).reset_index(drop=True)
-        # Fix idx_trial_start and idx_trial_end after removing the first trial so it starts at 0
-        df['idx_trial_end'] = df['idx_trial_end'] - df['idx_trial_start'][0]
-        df['idx_trial_start'] = df['idx_trial_start'] - df['idx_trial_start'][0]
-        df['trial_id'] = df['trial_id'] - 1
-    
+                
     # Remove untis labeled as mua from all the areas    
     if remove_mua:
         areas = [col.split("_")[0] for col in df.columns if col.endswith('_kslabel')] 
