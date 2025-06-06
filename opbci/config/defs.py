@@ -15,6 +15,7 @@ _example = ('js2p0_tbytSpkHandJsTrj10msBin_WR38_052219_ss.p', 'js2p0_tbytSpkHand
 MAX_HISTORY = 3  #int: no of bins to be added as history
 BIN_SIZE = .03  # sec
 WINDOW_ctrl = (-.95, -.5)
+WINDOW_wide = (-2, 2)  # sec
 WINDOW_prep = (-.4, .05)  # sec
 WINDOW_exec = (-.05, .4)  # sec
 n_components = 10  # min between M1 and Str
@@ -23,7 +24,7 @@ n_targets = 2
 output_dims = 3
 
 
-prep_epoch = pyal.generate_epoch_fun(start_point_name='idx_movement_on',
+wide_cursor_match_win = pyal.generate_epoch_fun(start_point_name='idx_cursor_match',
                                      rel_start=int(WINDOW_prep[0]/BIN_SIZE),
                                      rel_end=int(WINDOW_prep[1]/BIN_SIZE)
                                     )
