@@ -25,8 +25,8 @@ output_dims = 3
 
 
 wide_cursor_match_win = pyal.generate_epoch_fun(start_point_name='idx_cursor_match',
-                                     rel_start=int(WINDOW_prep[0]/BIN_SIZE),
-                                     rel_end=int(WINDOW_prep[1]/BIN_SIZE)
+                                     rel_start=int(WINDOW_wide[0]/BIN_SIZE),
+                                     rel_end=int(WINDOW_wide[1]/BIN_SIZE)
                                     )
 exec_epoch = pyal.generate_epoch_fun(start_point_name='idx_movement_on',
                                      rel_start=int(WINDOW_exec[0]/BIN_SIZE),
