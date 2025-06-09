@@ -1,3 +1,3 @@
 from . import params
-from .tools import pyalTools, fileTools, dataTools, utilityTools, similarity, logTools, spike
+from .tools import profileTools, pyalTools, fileTools, dataTools, utilityTools, similarity, logTools, spike
 from .config import defs

@@ -2,7 +2,7 @@ import json
 import os
 
 
-class SessionsJson:
+class profile:
     def __init__(self, json_path: str, data_path: str = "/data"):
         self.json_path = json_path
         self.data_path = data_path
