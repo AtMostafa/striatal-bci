@@ -3,12 +3,14 @@ import os
 
 
 class profile:
-    def __init__(self, json_path: str, data_path: str = "/data"):
+    def __init__(self, 
+                 json_path: str = os.path.join(os.path.dirname(os.getcwd()), "config", "profile.json"), 
+                 data_path: str = "/data"):
         self.json_path = json_path
         self.data_path = data_path
-        self.json_file = self.load_json()
+        self.file = self.load_profile()
         
-    def load_json(self) -> dict:
+    def load_profile(self) -> dict:
         if os.path.exists(self.json_path):
             with open(self.json_path, 'r') as f:
                 return json.load(f)
@@ -17,7 +19,7 @@ class profile:
         
     def save_data(self):
         with open(self.json_path, 'w') as f:
-            json.dump(self.json_file, f, indent=4)       
+            json.dump(self.file, f, indent=4)       
     
     def check_session_exists(self, session_name: str) -> bool:
         for _, dirs, _ in os.walk(self.data_path):
@@ -57,23 +59,23 @@ class profile:
             "is_m1m1": is_m1m1
         }
 
-        if animal_id not in self.json_file:
-            self.json_file[animal_id] = {"sessions": []}
+        if animal_id not in self.file:
+            self.file[animal_id] = {"sessions": []}
 
         # Check for duplicate session_name
-        existing_sessions = self.json_file[animal_id]["sessions"]
+        existing_sessions = self.file[animal_id]["sessions"]
         if any(s.get("session_name") == session_name for s in existing_sessions):
             raise ValueError(f"Session '{session_name}' already exists for animal '{animal_id}'.")
 
-        self.json_file[animal_id]["sessions"].append(session)
+        self.file[animal_id]["sessions"].append(session)
         self.save_data()
         
     def remove_session(self, session_name: str):
         animal_id = session_name.split("_")[0]
-        if animal_id not in self.json_file:
+        if animal_id not in self.file:
             raise ValueError(f"Animal '{animal_id}' not found in the JSON file.")
 
-        sessions = self.json_file[animal_id].get("sessions", [])
+        sessions = self.file[animal_id].get("sessions", [])
         for i, session in enumerate(sessions):
             if session.get("session_name") == session_name:
                 del sessions[i]
@@ -84,7 +86,7 @@ class profile:
         raise ValueError(f"Session '{session_name}' not found for animal '{animal_id}'.")
     
     def add_session_field(self, field_name: str, default_value = None):
-        for _, animal_data in self.json_file.items():
+        for _, animal_data in self.file.items():
             sessions = animal_data.get("sessions", [])
             for session in sessions:
                 if field_name not in session:
@@ -95,7 +97,7 @@ class profile:
         print('Remember to add it to "add_session" method if needed.')
         
     def remove_session_field(self, field_name: str):
-        for _, animal_data in self.json_file.items():
+        for _, animal_data in self.file.items():
             sessions = animal_data.get("sessions", [])
             for session in sessions:
                 if field_name in session:
@@ -105,24 +107,24 @@ class profile:
         print(f"Removed field '{field_name}' from all sessions.")
 
     def get_animals(self) -> list:
-        return list(self.json_file.keys())
+        return list(self.file.keys())
 
     def get_sessions_for_animal(self, animal_id: str) -> list:
-        if animal_id in self.json_file:
-            return [session["session_name"] for session in self.json_file[animal_id].get("sessions", [])]
+        if animal_id in self.file:
+            return [session["session_name"] for session in self.file[animal_id].get("sessions", [])]
         else:
             raise ValueError(f"Animal '{animal_id}' not found in the JSON file.")
 
     def get_sessions(self) -> list:
         all_sessions = []
-        for _, animal_data in self.json_file.items():
+        for _, animal_data in self.file.items():
             for session in animal_data.get("sessions", []):
                 all_sessions.append(session["session_name"])
         return all_sessions
 
     def get_filt_sessions(self, field_name: str, field_value) -> list:
         filtered_sessions = []
-        for _, animal_data in self.json_file.items():
+        for _, animal_data in self.file.items():
             for session in animal_data.get("sessions", []):
                 if session.get(field_name) == field_value:
                     filtered_sessions.append(session["session_name"])
