@@ -1,11 +1,11 @@
 import json
 import os
-
+from .. import params
 
 class profile:
     def __init__(self, 
-                 json_path: str = os.path.join(os.path.dirname(os.getcwd()), "config", "profile.json"), 
-                 data_path: str = "/data"):
+                 json_path: str = params.profile_path, 
+                 data_path: str = params.root):
         self.json_path = json_path
         self.data_path = data_path
         self.file = self.load_profile()
