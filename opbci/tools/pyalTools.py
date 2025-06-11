@@ -234,14 +234,14 @@ def preprocess_pyaldata(df, remove_first_trial=True, min_len_trial=2, remove_mua
     return df
 
 
-def preprocess_neuraldata(df, low_firing_threshold=1, smooth_std=0.03):
+def preprocess_neuraldata(df, low_firing_threshold=1, smooth_std=0.05):
     """
     This function will preprocess the neural data for the usual analysis
     
     INPUTS    
     df(pandas dataframe): pyaldata dataframe
     low_firing_threshold (int): (default = 1) Remove neurons with firing rate < low_firing_threshold (Hz)
-    smooth_std (float): (default = 0.03) Standad deviation of the gaussian kernel used to smooth the firing rates (seconds)
+    smooth_std (float): (default = 0.05) Standad deviation of the gaussian kernel used to smooth the firing rates (seconds)
     
     OUTPUTS    
     df(pandas dataframe): pyaldata dataframe with cleaned neurons and the new fields "_rates"
@@ -261,7 +261,7 @@ def preprocess_neuraldata(df, low_firing_threshold=1, smooth_std=0.03):
         df = pyal.sqrt_transform_signal(df, area + "_spikes")
             
     # Smooth signals to get the firing rates
-    df= pyal.add_firing_rates(df, 'smooth', std=0.05)
+    df= pyal.add_firing_rates(df, 'smooth', std=smooth_std)
     
     return df
 
