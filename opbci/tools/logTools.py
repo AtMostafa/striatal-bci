@@ -247,7 +247,11 @@ def load_1d_array_from_log_df(df: pd.DataFrame, var: str = 'spike_count') -> tup
     df2 = df[df['message'].str.contains(f'{var}=')].reset_index(drop=True)
 
     var_series = df2['message'].str.extract(rf'{var}=(\[.*?\])')[0]
-    var_data = [np.array(ast.literal_eval(row)) for row in var_series]
+    try:
+        var_data = [np.array(ast.literal_eval(row)) for row in var_series]
+    except SyntaxError:
+        # If the data is not separated by commas, but by spaces
+        var_data = [np.fromstring(row.strip("[]"), sep=' ') for row in var_series]    
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
 
     assert len(var_data) > 0, f"Variable '{var}' not found in the log file"
