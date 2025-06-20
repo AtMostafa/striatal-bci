@@ -82,8 +82,8 @@ class bci_session:
         The `self` also stores the results in `self.var_data` and `self.var_time`.        
         """
         # functions that will try to load the data in order of priority
-        worker_functions = (logTools.load_1d_array_from_log_df,
-                            logTools.load_2d_array_from_log_df,
+        worker_functions = (logTools.load_2d_array_from_log_df,
+                            logTools.load_1d_array_from_log_df,
                             logTools.load_single_value_from_log_df)
         finished = False
         clean_var = var.replace(' ', '_')
