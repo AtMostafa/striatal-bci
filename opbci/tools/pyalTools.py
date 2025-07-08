@@ -177,17 +177,17 @@ def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=
             df[area+"_kslabel"] = df[area+"_kslabel"].apply(lambda lst: lst[not_mua])
 
     # Find spikes columns    
-    areas = [col.split("_")[0] for col in df.columns if col.endswith('_spikes')]
+    neural_fields = [col for col in df.columns if col.endswith('_spikes')]
 
     # Remove low firing neurons 
-    for area in areas:
-        df = pyal.remove_low_firing_neurons(df, area + "_spikes",  1)
+    for area in neural_fields:
+        df = pyal.remove_low_firing_neurons(df, area,  1)
     
     df = pyal.combine_time_bins(df, int(defs.BIN_SIZE/df.bin_size[0]))
     
     # SQRT transform the spikes 
-    for area in areas:
-        df = pyal.sqrt_transform_signal(df, area + "_spikes")
+    for area in neural_fields:
+        df = pyal.sqrt_transform_signal(df, area)
             
     # Smooth signals to get the firing rates
     df= pyal.add_firing_rates(df, 'smooth', std=0.05)
