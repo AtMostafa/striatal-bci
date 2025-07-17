@@ -198,7 +198,7 @@ def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=
     return df
 
 
-def preprocess_pyaldata(df, remove_first_trial=True, min_len_trial=2, remove_mua=True):
+def preprocess_pyaldata(df, remove_first_trial=False, min_len_trial=2, remove_mua=True):
     """This will preprocess the pyal data for the usual analysis
     
     INPUTS
