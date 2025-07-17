@@ -110,21 +110,24 @@ class bci_session:
         self._chmap = logTools.load_channel_map(self.df)
         return self._chmap
 
-    def get_hold_times(self) -> np.ndarray:
+    def get_hold_times(self) -> tuple[np.ndarray, np.ndarray]:
         """
         get the hold times of the session
-        The output is a numpy array with the hold times.
+        The output is 2 numpy arrays: the hold times and the time they start
         """
         try:
             cur_val, cur_t = self.get_log_data("cursor_value")
         except ValueError:
             cur_val, cur_t = self.get_log_data("cursor value")
+        
         th_x = []
+        th_t = []
         for val0, val1, t0, t1 in zip(cur_val[:-1], cur_val[1:], cur_t[:-1], cur_t[1:]):
             if val0 == 1 and val1 == 0:
                 th_x.append(t1-t0)
+                th_t.append(t0)
         self._hold_times = np.array(th_x)
-        return self._hold_times
+        return self._hold_times, np.array(th_t)
 
 
 def summary(df):
