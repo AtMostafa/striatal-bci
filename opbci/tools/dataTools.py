@@ -62,7 +62,7 @@ class bci_session:
     def hold_times(self):
         "hold times of the session"
         if self._hold_times is None:
-            self._hold_times = self.get_hold_times()
+            self._hold_times,_ = self.get_hold_times()
         return self._hold_times
 
     def load_logs(self):
