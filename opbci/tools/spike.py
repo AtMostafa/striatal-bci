@@ -2,6 +2,7 @@
 
 
 import numpy as np
+import scipy
 
 from scipy.ndimage import convolve1d
 from scipy.signal.windows import gaussian
@@ -79,3 +80,29 @@ def get_fr(
     instantaneous_rate = smoothed_spike_train * sampling_rate
 
     return instantaneous_rate
+
+def resmaple(
+    data: np.ndarray,
+    original_bin: float,
+    new_bin: float,
+) -> np.ndarray:
+    """
+    Resamples the input data to a new sampling rate using linear interpolation.
+
+    Parameters:
+    - data (numpy.ndarray): The input data to be resampled: time x channels.
+    - original_bin (float): The original bin size of the data.
+    - new_bin (float): The desired new bin size. Same unit as `original_bin`.
+
+    Returns:
+    - numpy.ndarray: The resampled data.
+    """
+    if original_bin <= 0 or new_bin <= 0:
+        raise ValueError("Sampling rates must be positive.")
+    
+    original_num_samples = len(data)
+    resampling_ratio = original_bin / new_bin
+    new_num_samples = int(original_num_samples * resampling_ratio)
+    new_data = scipy.signal.resample(data, new_num_samples)
+    
+    return new_data
