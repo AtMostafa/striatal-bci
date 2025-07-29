@@ -330,7 +330,7 @@ def makeMemMapRaw(binFullPath, meta=None):
 # - dLineList is a zero-based list of one or more lines/bits
 #    to scan from word dwReq.
 #
-def ExtractDigital(rawData, firstSamp, lastSamp, dwReq, dLineList, meta):
+def ExtractDigital(rawData, meta, firstSamp, lastSamp, dwReq = 0, dLineList = (6,)):
     # Get channel index of requested digital word dwReq
     if meta['typeThis'] == 'imec':
         AP, LF, SY = ChannelCountsIM(meta)

@@ -7,7 +7,7 @@ import pandas as pd
 import pyaldata as pyal
 from sklearn.decomposition import PCA
 from typing import Callable
-from . import logTools, fileTools
+from . import logTools, fileTools, read_npx
 from .. import params
 
 
@@ -78,6 +78,7 @@ class bci_session:
     def load_logs(self):
         "load the logs from the session and add the `self.df` to the object"
         self._df = logTools.get_bci_logs(self.session_path)
+        print("\nLOGS ARE NOT SYNCED WITH EPHYS \n")
         return self._df
     
     def load_pyal(self):
@@ -138,6 +139,35 @@ class bci_session:
                 th_t.append(t0)
         self._hold_times = np.array(th_x)
         return self._hold_times, np.array(th_t)
+
+    def rezero_log_df(self):
+        """
+        This function will sync the logs with the pyControl and Ephys data
+        Based on first rising edge of the sync chanel in the raw bin.
+        The raw ap.bin file from the g1 recording must be present.
+        Updates `self.df` in place
+        """
+        ephys_fs = read_npx.SampRate(read_npx.readMeta(self.raw_paths['meta'][1]))
+        
+        clk = read_npx.ExtractDigital(
+            rawData= read_npx.makeMemMapRaw(self.raw_paths['bin'][1]),  # g1
+            meta= read_npx.readMeta(self.raw_paths['meta'][1]),
+            firstSamp=0,
+            lastSamp=int(60 * ephys_fs),  # 60 seconds of data
+        )
+        # following from `get_rising_frames_from_ttl` from BND
+        flattened_trace = np.ravel(clk)  # Shapes like (1, x, 1, 1) might result from slicing patterns and are allowed
+        if np.max(clk.shape) != flattened_trace.shape[0]:  # TODO: when 3.7 dropped, use math.prod to avoid overflow
+            raise ValueError(f"This function expects a one-dimensional array! Received shape of {clk.shape}.")
+
+        threshold = np.mean(clk)
+        sign = np.sign(flattened_trace - threshold)
+        diff = np.diff(sign)
+        rising_frames = np.where(diff > 0)[0] + 1
+        first_rising_edge = rising_frames[0] / ephys_fs  # seconds
+        
+        self.df['timestamp'] = self.df['timestamp'] - first_rising_edge
+        print("\nLOGS SYNCED WITH EPHYS \n")
 
 
 def summary(df):
