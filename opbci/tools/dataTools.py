@@ -7,7 +7,7 @@ import pandas as pd
 import pyaldata as pyal
 from sklearn.decomposition import PCA
 from typing import Callable
-from . import logTools
+from . import logTools, fileTools
 from .. import params
 
 
@@ -35,6 +35,7 @@ class bci_session:
         self.session = session_path.name
         self.animal = self.session[:4]
         self.datetime = datetime.datetime.strptime(self.session[5:],'%Y_%m_%d_%H_%M')
+        self._add_raw_paths()
         # Private attributes
         self._df = None  # the log dataframe
         self._pyal = None  # the pyaldata object
@@ -43,6 +44,15 @@ class bci_session:
 
     def __repr__(self):
         return f"bci_session({self.session_path})"
+
+    def _add_raw_paths(self):
+        "find paths to raw files and add to `self`"
+        bin_files = fileTools.find_file(self.session_path, (".ap.bin",))
+        meta_files = fileTools.find_file(self.session_path, (".ap.meta",))
+        self.raw_paths = {
+            'bin':bin_files,
+            'meta':meta_files
+        }
 
     @property
     def df(self):
