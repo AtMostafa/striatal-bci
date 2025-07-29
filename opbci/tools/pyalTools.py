@@ -119,7 +119,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
                     raise ValueError(f"Unexpected column: {col}")
             data_for_df2.append(row_dict)
         except Exception as e:
-            chunk_error.append(f'error in chunk{i}: {str(e)}')
+            chunk_error.append(f'error in chunk{i} col {col}: {str(e)}')
             continue
     if chunk_error:
         print("Errors encountered during chunk processing:")
