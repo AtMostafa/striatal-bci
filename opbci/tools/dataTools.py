@@ -78,7 +78,10 @@ class bci_session:
     def load_logs(self):
         "load the logs from the session and add the `self.df` to the object"
         self._df = logTools.get_bci_logs(self.session_path)
-        print("\nLOGS ARE NOT SYNCED WITH EPHYS \n")
+        if len(self.raw_paths["bin"]) > 1:  # data file exists
+            self.rezero_log_df()
+        else:
+            print("\nLOGS ARE NOT SYNCED WITH EPHYS \n")
         return self._df
     
     def load_pyal(self):
