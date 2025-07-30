@@ -144,7 +144,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
     return df2
 
 
-def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=False):
+def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=False, remove_low_firing_neurons=True):
     """
     This function is the general preprocessing
     
@@ -173,8 +173,9 @@ def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=
     neural_fields = [col for col in df.columns if col.endswith('_spikes')]
 
     # Remove low firing neurons 
-    for area in neural_fields:
-        df = pyal.remove_low_firing_neurons(df, area,  1)
+    if remove_low_firing_neurons:
+        for area in neural_fields:
+            df = pyal.remove_low_firing_neurons(df, area,  1)
     
     df = pyal.combine_time_bins(df, int(defs.BIN_SIZE/df.bin_size[0]))
     
