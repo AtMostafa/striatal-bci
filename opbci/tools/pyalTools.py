@@ -14,7 +14,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
     FIXED_COLS_SUFFIX = (
         '_chan_best',
         '_unit_guide',
-        '_KSLabel',
+        '_kslabel',
         'animal',
         'session',
         'bin_size'
