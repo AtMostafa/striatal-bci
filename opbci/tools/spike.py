@@ -81,7 +81,7 @@ def get_fr(
 
     return instantaneous_rate
 
-def resmaple(
+def resample(
     data: np.ndarray,
     original_bin: float,
     new_bin: float,
