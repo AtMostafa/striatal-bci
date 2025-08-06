@@ -391,14 +391,10 @@ def sync_ch_first_rising_edge(bin_path: str | Path, chunk_size_to_check_s: float
         meta= meta,
         firstSamp=0,
         lastSamp=int(chunk_size_to_check_s * ephys_fs),  # 60 seconds of data
-    )
-    # following from `get_rising_frames_from_ttl` from BND
-    flattened_trace = np.ravel(clk)  # Shapes like (1, x, 1, 1) might result from slicing patterns and are allowed
-    if np.max(clk.shape) != flattened_trace.shape[0]:  # TODO: when 3.7 dropped, use math.prod to avoid overflow
-        raise ValueError(f"This function expects a one-dimensional array! Received shape of {clk.shape}.")
+    ).squeeze()
 
     threshold = np.mean(clk)
-    sign = np.sign(flattened_trace - threshold)
+    sign = np.sign(clk - threshold)
     diff = np.diff(sign)
     rising_frames = np.where(diff > 0)[0] + 1
     first_rising_edge_sample = rising_frames[0]
