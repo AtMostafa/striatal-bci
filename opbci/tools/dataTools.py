@@ -150,25 +150,10 @@ class bci_session:
         The raw ap.bin file from the g1 recording must be present.
         Updates `self.df` in place
         """
+        
         ephys_fs = read_npx.SampRate(read_npx.readMeta(self.raw_paths['meta'][1]))
-        
-        clk = read_npx.ExtractDigital(
-            rawData= read_npx.makeMemMapRaw(self.raw_paths['bin'][1]),  # g1
-            meta= read_npx.readMeta(self.raw_paths['meta'][1]),
-            firstSamp=0,
-            lastSamp=int(60 * ephys_fs),  # 60 seconds of data
-        )
-        # following from `get_rising_frames_from_ttl` from BND
-        flattened_trace = np.ravel(clk)  # Shapes like (1, x, 1, 1) might result from slicing patterns and are allowed
-        if np.max(clk.shape) != flattened_trace.shape[0]:  # TODO: when 3.7 dropped, use math.prod to avoid overflow
-            raise ValueError(f"This function expects a one-dimensional array! Received shape of {clk.shape}.")
-
-        threshold = np.mean(clk)
-        sign = np.sign(flattened_trace - threshold)
-        diff = np.diff(sign)
-        rising_frames = np.where(diff > 0)[0] + 1
-        first_rising_edge = rising_frames[0] / ephys_fs  # seconds
-        
+        first_rising_edge = read_npx.sync_ch_first_rising_edge(self.raw_paths['bin'][1]) / ephys_fs  # seconds
+ 
         self.df['timestamp'] = self.df['timestamp'] - first_rising_edge
         print("\nLOGS SYNCED WITH EPHYS \n")
 
