@@ -378,7 +378,7 @@ def ExtractDigital(rawData, meta, firstSamp, lastSamp, dwReq = 0, dLineList = (6
 
 def sync_ch_first_rising_edge(bin_path: str | Path, chunk_size_to_check_s: float = 60) -> int:
     """
-    This function will return the first sample index of the first rising edge of the sync channel
+    This function will return the sample index of the first rising edge of the sync channel
     """
 
     bin_path = Path(bin_path)
