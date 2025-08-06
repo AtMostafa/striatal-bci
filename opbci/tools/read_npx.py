@@ -376,6 +376,35 @@ def ExtractDigital(rawData, meta, firstSamp, lastSamp, dwReq = 0, dLineList = (6
         digArray[i, :] = bitWiseData[targI, :]
     return(digArray)
 
+def sync_ch_first_rising_edge(bin_path: str | Path, chunk_size_to_check_s: float = 60) -> int:
+    """
+    This function will return the first sample index of the first rising edge of the sync channel
+    """
+
+    bin_path = Path(bin_path)
+    
+    meta = readMeta(bin_path)
+    ephys_fs = SampRate(meta)
+    
+    clk = ExtractDigital(
+        rawData= makeMemMapRaw(bin_path),  # g1
+        meta= meta,
+        firstSamp=0,
+        lastSamp=int(chunk_size_to_check_s * ephys_fs),  # 60 seconds of data
+    )
+    # following from `get_rising_frames_from_ttl` from BND
+    flattened_trace = np.ravel(clk)  # Shapes like (1, x, 1, 1) might result from slicing patterns and are allowed
+    if np.max(clk.shape) != flattened_trace.shape[0]:  # TODO: when 3.7 dropped, use math.prod to avoid overflow
+        raise ValueError(f"This function expects a one-dimensional array! Received shape of {clk.shape}.")
+
+    threshold = np.mean(clk)
+    sign = np.sign(flattened_trace - threshold)
+    diff = np.diff(sign)
+    rising_frames = np.where(diff > 0)[0] + 1
+    first_rising_edge_sample = rising_frames[0]
+    
+    return int(first_rising_edge_sample)
+    
 
 # Sample calling program to get a file from the user,
 # read metadata fetch sample rate, voltage conversion
