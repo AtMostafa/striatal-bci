@@ -376,31 +376,46 @@ def ExtractDigital(rawData, meta, firstSamp, lastSamp, dwReq = 0, dLineList = (6
         digArray[i, :] = bitWiseData[targI, :]
     return(digArray)
 
-def sync_ch_first_rising_edge(bin_path: str | Path, chunk_size_to_check_s: float = 60) -> int:
+def sync_ch_rising_edge_idx(bin_path: str | Path, chunk_size_to_check_s: float = 60) -> tuple[int, int]:
     """
-    This function will return the sample index of the first rising edge of the sync channel
+    This function will return the sample index of the FIRST and LAST rising edge of the sync channel
     """
 
     bin_path = Path(bin_path)
     
     meta = readMeta(bin_path)
     ephys_fs = SampRate(meta)
+    rawfile_memmap = makeMemMapRaw(bin_path)
+    sample_size = int(chunk_size_to_check_s * ephys_fs)
     
-    clk = ExtractDigital(
-        rawData= makeMemMapRaw(bin_path),  # g1
-        meta= meta,
-        firstSamp=0,
-        lastSamp=int(chunk_size_to_check_s * ephys_fs),  # 60 seconds of data
+    clk1 = ExtractDigital(
+        rawData = rawfile_memmap,  # g1
+        meta = meta,
+        firstSamp = 0,
+        lastSamp = sample_size,  # 60 seconds of data
+    ).squeeze()
+    threshold = np.mean(clk1)
+    sign = np.sign(clk1 - threshold)
+    diff = np.diff(sign)
+    rising_frames1 = np.where(diff > 0)[0] + 1
+    first_rising_edge_sample = int(rising_frames1[0])
+
+    clk2 = ExtractDigital(
+        rawData = rawfile_memmap,  # g1
+        meta = meta,
+        firstSamp = -sample_size,  # 60 seconds of data
+        lastSamp = -2,
     ).squeeze()
 
-    threshold = np.mean(clk)
-    sign = np.sign(clk - threshold)
+    threshold = np.mean(clk2)
+    sign = np.sign(clk2 - threshold)
     diff = np.diff(sign)
-    rising_frames = np.where(diff > 0)[0] + 1
-    first_rising_edge_sample = rising_frames[0]
-    
-    return int(first_rising_edge_sample)
-    
+    rising_frames2 = np.where(diff > 0)[0] + 1
+    last_rising_edge_sample = int(rising_frames2[-1])
+    last_rising_edge_session = int(rawfile_memmap.shape[1] - sample_size + last_rising_edge_sample)
+
+    return first_rising_edge_sample, last_rising_edge_session
+
 
 # Sample calling program to get a file from the user,
 # read metadata fetch sample rate, voltage conversion

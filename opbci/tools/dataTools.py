@@ -152,8 +152,8 @@ class bci_session:
         """
         
         ephys_fs = read_npx.SampRate(read_npx.readMeta(self.raw_paths['meta'][1]))
-        first_rising_edge = read_npx.sync_ch_first_rising_edge(self.raw_paths['bin'][1]) / ephys_fs  # seconds
- 
+        first_rising_edge, _ = read_npx.sync_ch_rising_edge_idx(self.raw_paths['bin'][1]) / ephys_fs  # seconds
+
         self.df['timestamp'] = self.df['timestamp'] - first_rising_edge
         print("\nLOGS SYNCED WITH EPHYS \n")
 
