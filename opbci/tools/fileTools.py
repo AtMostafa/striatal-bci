@@ -27,7 +27,7 @@ def find_file(path: str | Path, extension: tuple[str] = ('.raw.kwd',)) -> list[P
         for file in p.rglob(f"*{ext}"):
             if file.is_file():
                 found_files.append(file)
-    return found_files
+    return sorted(found_files)
 
 
 def list_dirs(main_path: Union[str, Path]) -> list[str]:
