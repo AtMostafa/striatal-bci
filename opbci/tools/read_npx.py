@@ -385,8 +385,8 @@ def sync_ch_rising_edge_idx(bin_path: str | Path, chunk_size_to_check_s: float =
     
     meta = readMeta(bin_path)
     ephys_fs = SampRate(meta)
-    rawfile_memmap = makeMemMapRaw(bin_path)
-    sample_size = int(chunk_size_to_check_s * ephys_fs)
+    rawfile_memmap = makeMemMapRaw(bin_path, meta = meta)
+    sample_size = min(int(chunk_size_to_check_s * ephys_fs), rawfile_memmap.shape[1] - 1)
     
     clk1 = ExtractDigital(
         rawData = rawfile_memmap,  # g1
