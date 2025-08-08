@@ -94,7 +94,7 @@ def load_bci_log_file(log_path: str | Path) -> pd.DataFrame:
     return df    
 
     
-def get_bci_logs(data_path: str | Path, combine: bool = True):
+def get_bci_logs(data_path: str | Path):
     """
     Finds the .log files contained in the data folder specified by data_path
     Then, loads them individually using the function load_bci_log_file to pd.DataFrame and stores them in a dictionary
@@ -122,8 +122,7 @@ def get_bci_logs(data_path: str | Path, combine: bool = True):
         for log_file in log_files:
             if 'Process' not in log_file.stem:
                 continue
-
-        log_data[log_file.stem] = load_bci_log_file(log_file)
+            log_data[log_file.stem] = load_bci_log_file(log_file)
         # concatenate the dictionary of logs pd.DataFrame into a single pd.DataFrame
         log_data = pd.concat(log_data.values(), ignore_index=True)
         # set the timestamp to 0 at the start of the bci and reorganize the DataFrame by timestamp
