@@ -40,6 +40,7 @@ class bci_session:
         self._df = None  # the log dataframe
         self._pyal = None  # the pyaldata object
         self._chmap = None  # the channel map
+        self._config = None # bci_config
         self._hold_times = None  # the hold times
 
     def __repr__(self):
@@ -55,7 +56,7 @@ class bci_session:
         }
 
     @property
-    def df(self):
+    def df(self) -> pd.DataFrame:
         "log dataframe of the session"
         if self._df is None:
             self.load_logs()
@@ -78,10 +79,8 @@ class bci_session:
     def load_logs(self):
         "load the logs from the session and add the `self.df` to the object"
         self._df = logTools.get_bci_logs(self.session_path)
-        if len(self.raw_paths["bin"]) > 1:  # data file exists
-            self.rezero_log_df()
-        else:
-            print("\nLOGS ARE NOT SYNCED WITH EPHYS \n")
+        self.rezero_log_df()
+
         return self._df
     
     def load_pyal(self):
@@ -124,6 +123,13 @@ class bci_session:
         self._chmap = logTools.load_channel_map(self.df)
         return self._chmap
 
+    @property
+    def config(self) -> dict[str, str]:
+        "returns the `bc_config` of the session"
+        if self._config is None:
+            self._config = logTools.load_bci_config(self.df)
+        return self._config
+
     def get_hold_times(self) -> tuple[np.ndarray, np.ndarray]:
         """
         get the hold times of the session
@@ -147,12 +153,20 @@ class bci_session:
         """
         This function will sync the logs with the pyControl and Ephys data
         Based on first rising edge of the sync chanel in the raw bin.
-        The raw ap.bin file from the g1 recording must be present.
         Updates `self.df` in place
         """
-        
-        ephys_fs = read_npx.SampRate(read_npx.readMeta(self.raw_paths['meta'][1]))
-        first_rising_edge, _ = read_npx.sync_ch_rising_edge_idx(self.raw_paths['bin'][1])
+        try:
+            ephys_fs = int(self.config(self.df)["SamplingRate"])
+        except Exception:
+            ephys_fs = 30_000
+        try:
+            first_rising_edge, _ = self.get_log_data("first_sync_rising_idx")
+        except ValueError:
+            if len(self.raw_paths["bin"]) > 1:  # data file exists
+                first_rising_edge, _ = read_npx.sync_ch_rising_edge_idx(self.raw_paths['bin'][1])
+            else:
+                print("\nLOGS ARE NOT SYNCED WITH EPHYS \n")
+                return
 
         self.df['timestamp'] = self.df['timestamp'] - (first_rising_edge / ephys_fs)
         print("\nLOGS SYNCED WITH EPHYS \n")

@@ -318,3 +318,22 @@ def load_channel_map(df: pd.DataFrame) -> dict:
         chmap_dict = {key: np.array(value) for key, value in chmap_list.items()}  # Convert to NumPy arrays
 
     return chmap_dict
+
+def load_bci_config(df: pd.DataFrame) -> dict[str,str]:
+    """
+    Returns the bci config from the DataFrame of the log files
+    This DataFrame is the output of `get_bci_logs` function.
+    The bci_config is stored in the `message` column of the DataFrame
+
+    Args:
+        df (pd.DataFrame): output of `get_bci_logs`
+
+    Returns:
+        dict: dict containing bci config dictionary with parameters and their values as `str`
+    """
+    assert 'message' in df.columns, "DataFrame must have 'message' column"
+
+    df2 = df[df['message'].str.contains('bci_config={')].reset_index(drop=True)
+    config_dict = ast.literal_eval("".join(df2['message'][0].split('=')[1:]))
+
+    return config_dict
