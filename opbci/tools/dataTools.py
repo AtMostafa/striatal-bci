@@ -1,4 +1,3 @@
-import pathlib
 import pickle
 from pathlib import Path
 import datetime
@@ -156,7 +155,7 @@ class bci_session:
         Updates `self.df` in place
         """
         try:
-            ephys_fs = int(self.config(self.df)["SamplingRate"])
+            ephys_fs = int(self.config["SamplingRate"])
         except Exception:
             ephys_fs = 30_000
         try:
@@ -172,25 +171,7 @@ class bci_session:
         print("\nLOGS SYNCED WITH EPHYS \n")
 
 
-def summary(df):
-    "prints a summary of monkey task datasets"
-    print(df.monkey[0], df.date[0], '  ')
-    time_sig = pyal.get_time_varying_fields(df)
-    print(f'time signals:{time_sig}  ')
-    for sig in time_sig:
-        print(f'{sig} units: {df[sig][0].shape[1]}  ') if 'spike' in sig else 0
-    try:
-        print(f'tasks in file: {np.unique(df.task)}, epochs: {np.unique(df.epoch)}  ')
-    except:
-        print(f'tasks in file: {np.unique(df.task)}  ')
-    try:
-        print(f'Baseline trials: {np.sum(df.epoch=="BL")}  ')
-    except:
-        pass
-    
-    print('\n---\n')
-
-def load_pyal_data(path: pathlib.Path) -> pd.DataFrame:
+def load_pyal_data(path: Path | str) -> pd.DataFrame:
     """
     Loads pyal_data files. If it's a *.mat file, it is loaded, gets pickled and returned.
     If the pickle already exists, the pickle gets loaded instead of the *.mat file.
@@ -210,7 +191,7 @@ def load_pyal_data(path: pathlib.Path) -> pd.DataFrame:
         return out
 
     if isinstance(path, str):
-        path = pathlib.Path(path)
+        path = Path(path)
     
     assert path.is_file(), f'path is not to a file: {path}'
     
