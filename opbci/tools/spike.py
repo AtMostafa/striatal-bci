@@ -6,7 +6,7 @@ import scipy
 
 from scipy.ndimage import convolve1d
 from scipy.signal.windows import gaussian
-
+from sklearn.decomposition import PCA
 
 def get_fr(
     spike_train: np.ndarray,
@@ -106,3 +106,26 @@ def resample(
     new_data = scipy.signal.resample(data, new_num_samples)
     
     return new_data
+
+
+def pca_pr(arr: np.ndarray | PCA) -> float:
+    """
+    Estimate the data's dimensionality using PCA and participation ratio
+    from: https://github.com/BeNeuroLab/pysubspaces/blob/304df23edf8bb1cf56f9313f116eb55ef15acacb/pysubspaces/dimensionality.py#L14
+
+    Parameters
+    ----------
+    arr : 2D array or PCA model that has been fitted
+        n_samples x n_features data
+
+    Returns
+    -------
+    estimated dimensionality
+    """
+    if isinstance(arr, np.ndarray):
+        pca = PCA().fit(arr)
+    else:
+        assert hasattr(arr, "explained_variance_"), f"bad input of type: {type(arr)}"
+        pca = arr
+
+    return np.sum(pca.explained_variance_) ** 2 / np.sum(pca.explained_variance_**2)
