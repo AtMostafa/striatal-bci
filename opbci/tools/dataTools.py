@@ -159,7 +159,7 @@ class bci_session:
         except Exception:
             ephys_fs = 30_000
         try:
-            first_rising_edge, _ = self.get_log_data("first_sync_rising_idx")
+            first_rising_edge = self.get_log_data("first_sync_rising_idx")[0][0]
         except ValueError:
             if len(self.raw_paths["bin"]) > 1:  # data file exists
                 first_rising_edge, _ = read_npx.sync_ch_rising_edge_idx(self.raw_paths['bin'][1])
