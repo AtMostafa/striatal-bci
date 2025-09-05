@@ -142,7 +142,7 @@ class bci_session:
         th_x = []
         th_t = []
         for val0, val1, t0, t1 in zip(cur_val[:-1], cur_val[1:], cur_t[:-1], cur_t[1:]):
-            if val0 == 1 and val1 == 0:
+            if (val0 == 1 and val1 == 0) or val0 == 100:
                 th_x.append(t1-t0)
                 th_t.append(t0)
         self._hold_times = np.array(th_x)
