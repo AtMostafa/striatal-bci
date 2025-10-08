@@ -1,3 +1,4 @@
+from .config import defs
 from . import params
 from .tools import (
     profileTools, 
@@ -26,5 +27,3 @@ __all__ = [
     "read_npx",
     "defs"
 ]
-
-from .config import defs
