@@ -59,3 +59,37 @@ def p_lick_before_reward(df0:pd.DataFrame, min_time = 5, win= 0.5):
     p_licks = np.array(p_licks)
     
     return p_licks, t_start
+
+def led_transition_before_cm(df0:pd.DataFrame, n_led_back = 10) -> tuple[np.ndarray, np.ndarray]:
+    """df0 is the output of `pyalTools.preprocess_general`
+    n_led_back: is the minimum time before cursor match. 10 means from 10s to 0s
+    return a 2d array of previous LED numbers, padded with zeros
+    """
+    n_led_back = abs(n_led_back)
+    binsize = df0.bin_size[0]
+    
+    df0["_led_cm"] = df0.apply(lambda row: np.array([led_number
+        for led_number, led_idx in zip(row['values_led_number'], row['idx_led_number'])
+        if led_idx.size > 0 
+        and row['idx_cursor_match'].size > 0 
+        and led_idx <= row['idx_cursor_match']])
+    , axis=1)
+
+    df0["_led_cm_idx"] = df0.apply(lambda row: np.array([led_idx 
+        for led_idx in row['idx_led_number']
+        if led_idx.size > 0 
+        and row['idx_cursor_match'].size > 0 
+        and led_idx <= row['idx_cursor_match']])
+    , axis=1)
+    df0["_led_cm_idx"] = df0["_led_cm_idx"].apply(lambda row: np.array([led_idx - row.max() for led_idx in row]))
+
+    t_min = np.min([np.min(t) for t in df0["_led_cm_idx"] if len(t)>1])
+    common_time = np.arange(t_min, 1, 1)
+    resampled_signals = [np.interp(common_time, t, s, left=0, right=np.nan)
+        for t, s in zip(df0["_led_cm_idx"], df0["_led_cm"])
+        if len(t)>0
+        ]
+    X = np.vstack(resampled_signals)[:,-n_led_back:]
+    common_time = common_time[-n_led_back:] * binsize
+
+    return X, common_time
