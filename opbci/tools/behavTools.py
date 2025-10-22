@@ -23,7 +23,7 @@ def p_lick_before_cm(df0:pd.DataFrame, min_time = 5, win= 0.5):
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
     t_start, p_licks = [], []
     for i in np.arange(-min_time,-win+binsize,binsize):
-        df_ = pyal.restrict_to_interval(df0, start_point_name='idx_cursor_match', rel_start=(i/binsize), rel_end=(i+win)/binsize)
+        df_ = pyal.restrict_to_interval(df0, start_point_name='idx_cursor_match', rel_start=(i/binsize), rel_end=(i+win)/binsize, ignore_warnings=True)
         cleaned = df_['idx_lick'].apply(
             lambda x: 1 if len([v for v in x if pd.notna(v)])>0 else 0
             )
@@ -48,7 +48,7 @@ def p_lick_before_reward(df0:pd.DataFrame, min_time = 5, win= 0.5):
     df0 = pyal.select_trials(df0, "reward == True")
     t_start, p_licks = [], []
     for i in np.arange(-min_time,-win+binsize,binsize):
-        df_ = pyal.restrict_to_interval(df0, start_point_name='idx_cursor_match', rel_start=(i/binsize), rel_end=(i+win)/binsize)
+        df_ = pyal.restrict_to_interval(df0, start_point_name='idx_cursor_match', rel_start=(i/binsize), rel_end=(i+win)/binsize, ignore_warnings=True)
         cleaned = df_['idx_lick'].apply(
             lambda x: 1 if len([v for v in x if pd.notna(v)])>0 else 0
             )
