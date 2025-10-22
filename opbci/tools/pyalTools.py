@@ -178,7 +178,7 @@ def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=
         for area in neural_fields:
             df = pyal.remove_low_firing_neurons(df, area,  1)
     
-    df = pyal.combine_time_bins(df, int(defs.BIN_SIZE/df.bin_size[0]))
+    # df = pyal.combine_time_bins(df, int(defs.BIN_SIZE/df.bin_size[0]))
     
     # SQRT transform the spikes 
     for area in neural_fields:
