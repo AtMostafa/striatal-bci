@@ -168,7 +168,6 @@ class bci_session:
                 return
 
         self.df['timestamp'] = self.df['timestamp'] - (first_rising_edge / ephys_fs)
-        print("\nLOGS SYNCED WITH EPHYS \n")
 
 
 def load_pyal_data(path: Path | str) -> pd.DataFrame:
