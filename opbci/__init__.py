@@ -10,7 +10,8 @@ from .tools import (
     logTools,
     spike,
     behavTools,
-    read_npx
+    read_npx,
+    motionTools
 )
 
 __all__ = [
@@ -25,5 +26,6 @@ __all__ = [
     "spike",
     "behavTools",
     "read_npx",
-    "defs"
+    "defs",
+    "motionTools"
 ]
