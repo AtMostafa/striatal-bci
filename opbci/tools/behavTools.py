@@ -81,7 +81,7 @@ def led_transition_before_cm(df0:pd.DataFrame, n_led_back = 10) -> tuple[np.ndar
         and row['idx_cursor_match'].size > 0 
         and led_idx <= row['idx_cursor_match']])
     , axis=1)
-    df0["_led_cm_idx"] = df0["_led_cm_idx"].apply(lambda row: np.array([led_idx - row.max() for led_idx in row]))
+    df0["_led_cm_idx"] = df0.apply(lambda row: np.array([led_idx - row["_led_cm_idx"].max() for led_idx in row["_led_cm_idx"]]), axis=1)
 
     t_min = np.min([np.min(t) for t in df0["_led_cm_idx"] if len(t)>1])
     common_time = np.arange(t_min, 1, 1)
@@ -93,3 +93,27 @@ def led_transition_before_cm(df0:pd.DataFrame, n_led_back = 10) -> tuple[np.ndar
     common_time = common_time[-n_led_back:] * binsize
 
     return X, common_time
+
+def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0):
+    """df0 is the output of `pyalTools.preprocess_general`
+    win: size of the window to calculate the probability of licking in seconds
+    n_iter: number of epochs to use for random sampling. If 0, use one window per trial.
+    """
+    # Remove trials shorter than 1s, consistent with `p_lick_before_cm`
+    df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
+
+    binsize = df0.bin_size[0]
+    n_iter = n_iter if n_iter > 0 else df0.shape[0]
+    win = abs(win)
+    n_sample = int(win / binsize)
+
+    n_licks = 0
+    for _ in range(n_iter):
+        trial_id = int(params.rng.random() * df0.shape[0])
+        trial = df0.iloc[trial_id]
+        start_ind = int(params.rng.random() * (trial['trial_length'] - n_sample))
+        good_idx = np.arange(start_ind, start_ind + n_sample)
+        n_licks = n_licks + (1 if np.isin(trial['idx_lick'], good_idx).any() else 0)
+    p_licks = n_licks / n_iter
+
+    return p_licks
