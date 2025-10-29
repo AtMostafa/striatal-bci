@@ -94,10 +94,11 @@ def led_transition_before_cm(df0:pd.DataFrame, n_led_back = 10) -> tuple[np.ndar
 
     return X, common_time
 
-def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0):
+def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0, n_repeats: int = 1) -> np.ndarray:
     """df0 is the output of `pyalTools.preprocess_general`
     win: size of the window to calculate the probability of licking in seconds
     n_iter: number of epochs to use for random sampling. If 0, use one window per trial.
+    n_repeats: number of times to repeat the entire procedure 
     """
     # Remove trials shorter than 1s, consistent with `p_lick_before_cm`
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
@@ -107,13 +108,15 @@ def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0):
     win = abs(win)
     n_sample = int(win / binsize)
 
-    n_licks = 0
-    for _ in range(n_iter):
-        trial_id = int(params.rng.random() * df0.shape[0])
-        trial = df0.iloc[trial_id]
-        start_ind = int(params.rng.random() * (trial['trial_length'] - n_sample))
-        good_idx = np.arange(start_ind, start_ind + n_sample)
-        n_licks = n_licks + (1 if np.isin(trial['idx_lick'], good_idx).any() else 0)
-    p_licks = n_licks / n_iter
+    out = np.zeros(n_repeats)
+    for rep in range(n_repeats):
+        n_licks = 0
+        for _ in range(n_iter):
+            trial_id = int(params.rng.random() * df0.shape[0])
+            trial = df0.iloc[trial_id]
+            start_ind = int(params.rng.random() * (trial['trial_length'] - n_sample))
+            good_idx = np.arange(start_ind, start_ind + n_sample)
+            n_licks = n_licks + (1 if np.isin(trial['idx_lick'], good_idx).any() else 0)
+        out[rep] = n_licks
 
-    return p_licks
+    return out / n_iter
