@@ -1,88 +1,118 @@
 import json
 import os
+import re
 from .. import params
 
 class profile:
+    # Central definition of all fields and their default values
+    SESSION_FIELDS = {
+        "hold_duration": list,
+        "has_catch": True,
+        "good_reward": True,
+        "has_feedback": False,
+        "spikeglx_crashed": False,
+        "is_good": True,
+        "has_m2": False,
+        "is_m1m1": False,
+    }
+    
     def __init__(self, 
-                 json_path: str = params.profile_path, 
-                 data_path: str = params.root):
-        self.json_path = json_path
+                 profile_path: str = params.profile_path, 
+                 data_path: str = params.root,
+                 rds_path: str = params.rds):
+        self.profile_path = profile_path
         self.data_path = data_path
-        self.file = self.load_profile()
-        
+        self.rds_path = rds_path
+        self.file = self.load_profile()        
+     
+    # ---------------------
+    # LOAD / SAVE PROFILE
+    # ---------------------
+       
     def load_profile(self) -> dict:
-        if os.path.exists(self.json_path):
-            with open(self.json_path, 'r') as f:
+        if os.path.exists(self.profile_path):
+            with open(self.profile_path, 'r') as f:
                 return json.load(f)
         else:
-            raise FileNotFoundError(f"JSON file not found: {self.json_path}")
+            raise FileNotFoundError(f"JSON file not found: {self.profile_path}")
         
     def save_data(self):
-        with open(self.json_path, 'w') as f:
+        with open(self.profile_path, 'w') as f:
             json.dump(self.file, f, indent=4)       
     
-    def check_session_exists(self, session_name: str) -> bool:
+    # ---------------------
+    # SESSION CHECKS
+    # ---------------------
+    
+    def check_session_format(self, session_name: str) -> None:
+        if not re.match(r"^M\d{3}_\d{4}_\d{2}_\d{2}_\d{2}_\d{2}$", session_name):
+            raise ValueError(f"Invalid format: {session_name}. Expected MXXX_XXXX_XX_XX_XX_XX")
+        
+    def check_session_exists_local(self, session_name: str) -> bool:
         for _, dirs, _ in os.walk(self.data_path):
             if session_name in dirs:
                 return True
         return False
+    
+    def check_session_exists_remote(self, session_name: str) -> bool:
+        for _, dirs, _ in os.walk(self.rds_path):
+            if session_name in dirs:
+                return True
+        return False
+    
+    def check_session_duplicates(self, session_name: str) -> None:
+        for animal, animal_data in self.file.items():
+            for session in animal_data.get("sessions", []):
+                if session.get("session_name") == session_name:
+                    return ValueError(f"Session '{session_name}' already in the profile for animal '{animal}'.")
+        
 
-    def add_session(self,
-                    session_name: str,
-                    hold_duration: list = [],
-                    has_catch: bool = True,
-                    good_reward: bool = True,
-                    has_feedback: bool = False,
-                    spikeglx_crashed: bool = False,
-                    is_good: bool = True,
-                    has_m2: bool = False,
-                    is_m1m1: bool = False
-                    ):
+    # ---------------------
+    # EDIT PROFILE
+    # ---------------------
 
-        try:
-            animal_id = session_name.split("_")[0]
-        except IndexError:
-            raise ValueError(f"Invalid session_name format: '{session_name}'")
+    def add_session(self, session_name: str, **overrides):
 
-        if not self.check_session_exists(session_name):
-            print(f"WARNING: Session '{session_name}' does not exist in the data directory")
+        # Session checks
+        self.check_session_format(session_name)
+        self.check_session_duplicates(session_name)
+        animal_id = session_name.split("_")[0]
 
-        session = {
-            "session_name": session_name,
-            "hold_duration": hold_duration if isinstance(hold_duration, list) else [hold_duration],
-            "has_catch": has_catch,
-            "good_reward": good_reward,
-            "has_feedback": has_feedback,
-            "spikeglx_crashed": spikeglx_crashed,
-            "is_good": is_good,
-            "has_m2": has_m2,
-            "is_m1m1": is_m1m1
-        }
+        if not self.check_session_exists_local(session_name):
+            print(f"WARNING: Session '{session_name}' does not exist in the local data directory")
+        
+        if not self.check_session_exists_remote(session_name):
+            raise ValueError(f"Session {session_name} does not exist in rds. Cannot add to profile")
 
+        # Creat a new animal entry if it doesn't exist
         if animal_id not in self.file:
             self.file[animal_id] = {"sessions": []}
 
-        # Check for duplicate session_name
-        existing_sessions = self.file[animal_id]["sessions"]
-        if any(s.get("session_name") == session_name for s in existing_sessions):
-            raise ValueError(f"Session '{session_name}' already exists for animal '{animal_id}'.")
+        # Merge defaults with overrides
+        session = {"session_name": session_name}
+        for k, default in self.SESSION_FIELDS.items():
+            value = overrides.get(k, default() if callable(default) else default)
+            session[k] = value
 
         self.file[animal_id]["sessions"].append(session)
         self.save_data()
-        
+        print(f"Succesfully added session '{session_name}' to animal {animal_id} in the profile")
+     
+# Need testing but I'm happy up to here!        
     def remove_session(self, session_name: str):
         animal_id = session_name.split("_")[0]
         if animal_id not in self.file:
             raise ValueError(f"Animal '{animal_id}' not found in the JSON file.")
-
+        
         sessions = self.file[animal_id].get("sessions", [])
         for i, session in enumerate(sessions):
             if session.get("session_name") == session_name:
                 del sessions[i]
                 self.save_data()
-                print(f"Removed session '{session_name}' for animal '{animal_id}'.")
+                print(f"Succesfully removed session '{session_name}' for animal '{animal_id}'.")
                 return
-
+            
+        # I don't like this, this error should be elsewhere
         raise ValueError(f"Session '{session_name}' not found for animal '{animal_id}'.")
     
     def add_session_field(self, field_name: str, default_value = None):
