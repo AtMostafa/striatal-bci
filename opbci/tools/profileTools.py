@@ -4,17 +4,9 @@ import re
 from .. import params
 
 class profile:
-    # Central definition of all fields and their default values
-    SESSION_FIELDS = {
-        "hold_duration": list,
-        "has_catch": True,
-        "good_reward": True,
-        "has_feedback": False,
-        "spikeglx_crashed": False,
-        "is_good": True,
-        "has_m2": False,
-        "is_m1m1": False,
-    }
+    # Fields that are not part of the session data (e.g. __session_fields__)
+    
+    RESERVED_PREFIX = "__"
     
     def __init__(self, 
                  profile_path: str = params.profile_path, 
@@ -23,7 +15,8 @@ class profile:
         self.profile_path = profile_path
         self.data_path = data_path
         self.rds_path = rds_path
-        self.file = self.load_profile()        
+        self.file = self.load_profile()       
+        self.session_fields = self.file.get("__session_fields__")
      
     # ---------------------
     # LOAD / SAVE PROFILE
@@ -35,10 +28,18 @@ class profile:
                 return json.load(f)
         else:
             raise FileNotFoundError(f"JSON file not found: {self.profile_path}")
-        
+            
     def save_data(self):
         with open(self.profile_path, 'w') as f:
             json.dump(self.file, f, indent=4)       
+    
+    # Small tool to iterate over animals ignoring reserved fields        
+    def _iter_animals(self):
+        for k, v in self.file.items():
+            if k.startswith(self.RESERVED_PREFIX):
+                continue
+            yield k, v
+                
     
     # ---------------------
     # SESSION CHECKS
@@ -61,7 +62,7 @@ class profile:
         return False
     
     def check_session_duplicates(self, session_name: str) -> None:
-        for animal, animal_data in self.file.items():
+        for animal, animal_data in self._iter_animals():
             for session in animal_data.get("sessions", []):
                 if session.get("session_name") == session_name:
                     return ValueError(f"Session '{session_name}' already in the profile for animal '{animal}'.")
@@ -97,8 +98,7 @@ class profile:
         self.file[animal_id]["sessions"].append(session)
         self.save_data()
         print(f"Succesfully added session '{session_name}' to animal {animal_id} in the profile")
-     
-# Need testing but I'm happy up to here!        
+           
     def remove_session(self, session_name: str):
         animal_id = session_name.split("_")[0]
         if animal_id not in self.file:
@@ -111,21 +111,30 @@ class profile:
                 self.save_data()
                 print(f"Succesfully removed session '{session_name}' for animal '{animal_id}'.")
                 return
-            
-        # I don't like this, this error should be elsewhere
         raise ValueError(f"Session '{session_name}' not found for animal '{animal_id}'.")
     
     def add_session_field(self, field_name: str, default_value = None):
-        for _, animal_data in self.file.items():
+        # Add new field to __session_fields__
+        if field_name not in self.file["__session_fields__"]:
+            self.file["__session_fields__"][field_name] = default_value
+            print(f"Added '{field_name}' with default value '{default_value}' to (__session_fields__).")
+        else:
+            self.file["__session_fields__"][field_name] = default_value
+            print(f"Field '{field_name}' already exists in (__session_fields__); chaning default value '{default_value}'.")
+                    
+        # Add new field to all existing sessions
+        for _, animal_data in self._iter_animals():
             sessions = animal_data.get("sessions", [])
             for session in sessions:
                 if field_name not in session:
                     session[field_name] = default_value
+                else:
+                    print(f"Field '{field_name}' already exists in sesion {session['session_name']} with value {session[field_name]}. Ignoring session.")
 
         self.save_data()
         print(f"Added field '{field_name}' with default value '{default_value}' to all sessions.")
-        print('Remember to add it to "add_session" method if needed.')
-        
+
+##################################################################################        
     def remove_session_field(self, field_name: str):
         for _, animal_data in self.file.items():
             sessions = animal_data.get("sessions", [])

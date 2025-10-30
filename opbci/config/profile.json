@@ -1,4 +1,14 @@
 {
+    "__session_fields__": {
+        "hold_duration": [],
+        "has_catch": true,
+        "good_reward": true,
+        "has_feedback": false,
+        "spikeglx_crashed": false,
+        "is_good": true,
+        "has_m2": false,
+        "is_m1m1": false
+    },
     "M051": {
         "sessions": [
             {
