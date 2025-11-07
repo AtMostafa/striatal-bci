@@ -41,6 +41,7 @@ class bci_session:
         self._chmap = None  # the channel map
         self._config = None # bci_config
         self._hold_times = None  # the hold times
+        self._bin_size = None  # the bin size in seconds
 
     def __repr__(self):
         return f"bci_session({self.session_path})"
@@ -74,9 +75,18 @@ class bci_session:
         if self._hold_times is None:
             self._hold_times,_ = self.get_hold_times()
         return self._hold_times
-
+    
+    @property
+    def bin_size(self):
+        "bin_size of the session in seconds"
+        if self._bin_size is None:
+            self.load_bin_size()
+        return self._bin_size
+    
+    
+        
     def load_logs(self):
-        "load the logs from the session and add the `self.df` to the object"
+        "load the logs from the session and add the `self._df` to the object"
         self._df = logTools.get_bci_logs(self.session_path)
         self.rezero_log_df()
 
@@ -86,6 +96,11 @@ class bci_session:
         "load the pyaldata object from the session and add the `self._pyal` to the object"
         self._pyal = pyal.load_pyaldata(self.session_path)
         return self._pyal
+    
+    def load_bin_size(self):
+        "load the bin size from the session config and add the `self._bin_size` to the object in seconds"
+        self._bin_size = int(self.config['BinSize'])/1000
+        return self._bin_size
 
     def get_log_data(self, var: str):
         """
