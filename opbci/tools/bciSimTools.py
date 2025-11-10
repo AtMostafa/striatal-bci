@@ -12,7 +12,7 @@ def filt_spikes(spikes, gaussian_sigma=1.5):
     
     INPUTS:
     spikes(np.array): TxN spike counts from the logs 
-    gaussian_sigma(float): standard deviation for gaussian filtering in number of samples
+    gaussian_sigma(float): sigma value for the scipy function "gaussian_filter1d"
     
     OUTPUT:
     spikes_filt(np.array): TxN array of filtered spike counts
@@ -22,12 +22,24 @@ def filt_spikes(spikes, gaussian_sigma=1.5):
     
     return spikes_filt
 
+
 def buffered_pca(
     spikes, 
-    pca_buffer_win=3000, # in samples, default 5 mins at 0.1 bin size
+    pca_buffer_win=3000, # in samples, default 5 mins at 0.1s bin size
     pca_dims=10):
-    "Preprocess logs spikes to simulate online processing, i.e., sqrt and gaussian filter"
+    """
+    Simulate pca from spike counts as calculated online, i.e., update the weights every 5 mins (or other buffer_win time)
+    For the first 5 mins of data, it will use the weights obtained in those same 5 mins. For the next consecutive windows, 
+    it will use the weights calculated in the previous window.
     
+    INPUTS:
+    spikes(np.array): TxN spike counts from the logs 
+    pca_buffer_win(int): Buffer time to update the pca weights (in samples)
+    pca_dims(int): Number of PCA dimensions to keep
+    
+    OUTPUT:
+    pca_data(np.array): TxPCs PCA dyanmics from the buffered pca applied on spikes for pca_dims dimensions
+    """
     spikes_filt = filt_spikes(spikes)
     buffer_wins = dataTools.sliding_window_view(spikes_filt, pca_buffer_win, pca_buffer_win)
     
@@ -55,16 +67,35 @@ def buffered_pca(
     
     return pca_data
 
+
 def rolling_rrr_r2(predictor_data, 
                    respose_data, 
-                   window_size=15, 
+                   window_size=15, # samples, default 1.5 seconds at 0.1s bin size
                    rank=2, 
                    win_filt=False, 
                    gaussian_sigma=1.5, 
                    demean=True, 
                    fullReturn=False):
     """
-    AAA
+    Simulate rolling rrr as calculated on the online bci, i.e., for every small sliding window, calculate the r2 values
+    of an rrr between regions, usually predict STR from M1. This function is very flexible to be able to input spikes,
+    filtered spikes, or PCA dynamics
+    
+    INPUTS:
+    predictor_data(np.array): TxN array containing predictors data (e.g. m1 spike counts, m1 latent dynamics)
+    respose_data(np.array): TxN array containing response data to be predicted (e.g. str spike counts, str latent dynamics)
+    window_size(int): Size of the sliding window in number of samples, step will be 1
+    rank(int): Rank for the rrr computation
+    win_filt(bool): If True, data from the small sliding window should be filter before rrr, using the function "filt_spikes". 
+                    This will depend on the type of input.
+    gaussian_sigma(float): If win_filt is True, this is the sigma value for the scipy function "gaussian_filter1d"
+    demean(bool): If True, data from the small slifing window should be demean before rrr
+    fullReturn(bool): If True, returns the full projection matrices of each rrr computation, otherwise only the R2
+    
+    OUTPUT:
+    r2_values(list): List of R2 values obtained per sliding window as returned from the function similarity.rrr
+    w_list, v_list(list): List of projection matrices obtained per sliding window as returned from the function similarity.rrr
+    Zx_list, Zy_list(list): List of projected data obtained per sliding window as returned from the function similarity.rrr
     """
     predictor_wins = dataTools.sliding_window_view(predictor_data, window_size, 1)
     response_wins = dataTools.sliding_window_view(respose_data, window_size, 1)
