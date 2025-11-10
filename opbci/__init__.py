@@ -11,7 +11,8 @@ from .tools import (
     spike,
     behavTools,
     read_npx,
-    motionTools
+    motionTools,
+    bciSimTools
 )
 
 __all__ = [
@@ -27,5 +28,6 @@ __all__ = [
     "behavTools",
     "read_npx",
     "defs",
-    "motionTools"
+    "motionTools",
+    "bciSimTools"
 ]

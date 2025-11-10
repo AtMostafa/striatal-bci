@@ -1,0 +1,95 @@
+"Tools to simulate bci processes on log data"
+
+import numpy as np
+from sklearn.decomposition import PCA
+from scipy.ndimage import gaussian_filter1d
+from . import dataTools, similarity
+
+
+def filt_spikes(spikes, gaussian_sigma=1.5):
+    """
+    Filtered spike counts to simulate online processing, i.e., sqrt and gaussian filter
+    
+    INPUTS:
+    spikes(np.array): TxN spike counts from the logs 
+    gaussian_sigma(float): standard deviation for gaussian filtering in number of samples
+    
+    OUTPUT:
+    spikes_filt(np.array): TxN array of filtered spike counts
+    """
+    sqrt_spikes = np.sqrt(spikes)
+    spikes_filt = gaussian_filter1d(sqrt_spikes, sigma=gaussian_sigma, axis=0, mode='nearest')
+    
+    return spikes_filt
+
+def buffered_pca(
+    spikes, 
+    pca_buffer_win=3000, # in samples, default 5 mins at 0.1 bin size
+    pca_dims=10):
+    "Preprocess logs spikes to simulate online processing, i.e., sqrt and gaussian filter"
+    
+    spikes_filt = filt_spikes(spikes)
+    buffer_wins = dataTools.sliding_window_view(spikes_filt, pca_buffer_win, pca_buffer_win)
+    
+    # PCA every 5 mins
+    # First buffer window PCA
+    pca_model = PCA(n_components=pca_dims)
+    pca_model.fit(buffer_wins[0,:,:])
+    
+    pca_data = []
+    for buffer_win in buffer_wins:
+        
+        # Get PCA data
+        pca_data.append(buffer_win @ pca_model.components_.T)
+        
+        # Fit new PCA model
+        pca_model = PCA(n_components=pca_dims)
+        pca_model.fit(buffer_win)
+        
+    # Get PCA data of finishing data
+    windowed_samples = buffer_wins.shape[0]*buffer_wins.shape[1]
+    pca_data.append(spikes_filt[windowed_samples:,:] @ pca_model.components_.T)
+    
+    # Get PCA data as a single 2D array
+    pca_data = np.concatenate(pca_data)
+    
+    return pca_data
+
+def rolling_rrr_r2(predictor_data, 
+                   respose_data, 
+                   window_size=15, 
+                   rank=2, 
+                   win_filt=False, 
+                   gaussian_sigma=1.5, 
+                   demean=True, 
+                   fullReturn=False):
+    """
+    AAA
+    """
+    predictor_wins = dataTools.sliding_window_view(predictor_data, window_size, 1)
+    response_wins = dataTools.sliding_window_view(respose_data, window_size, 1)
+
+    r2_list = []
+    w_list, v_list, Zx_list, Zy_list = [], [], [], []
+    for predictor_win, response_win in zip(predictor_wins, response_wins):
+        if win_filt:
+            predictor_win = filt_spikes(predictor_win, gaussian_sigma)
+            response_win = filt_spikes(response_win, gaussian_sigma) 
+        if demean:
+            predictor_win = predictor_win-np.mean(predictor_win, axis=0)
+            response_win = response_win-np.mean(response_win, axis=0)  
+            
+        w, v, r2, Zx, Zy = similarity.rrr(predictor_win, response_win
+                                                    , rank, fullReturn=True)
+        
+        w_list.append(w)
+        v_list.append(v)
+        Zx_list.append(Zx)
+        Zy_list.append(Zy)
+        r2_list.append(r2)   
+    r2_values = np.asarray(r2_list)
+    
+    if not fullReturn:
+        return r2_values
+    
+    return w_list, v_list, r2_values, Zx_list, Zy_list
