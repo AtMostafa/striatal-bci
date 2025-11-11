@@ -88,7 +88,7 @@ class profile:
         for animal, animal_data in self._iter_animals():
             for session in animal_data.get("sessions", []):
                 if session.get("session_name") == session_name:
-                    return ValueError(f"Session '{session_name}' already in the profile for animal '{animal}'.")
+                    raise ValueError(f"Session '{session_name}' already in the profile for animal '{animal}'.")
         
         
     def check_session_exists_local(self, session_name: str) -> bool:
@@ -100,10 +100,9 @@ class profile:
         bool
             True if found locally, False otherwise.
         """
-        for _, dirs, _ in os.walk(self.data_path):
-            if session_name in dirs:
-                return True
-        return False
+        animal_id = session_name.split("_")[0]
+        session_path = os.path.join(self.data_path, "raw", animal_id, session_name)
+        return os.path.isdir(session_path)
     
     
     def check_session_exists_remote(self, session_name: str) -> bool:
@@ -115,10 +114,9 @@ class profile:
         bool
             True if found remotely, False otherwise.
         """
-        for _, dirs, _ in os.walk(self.rds_path):
-            if session_name in dirs:
-                return True
-        return False
+        animal_id = session_name.split("_")[0]
+        session_path = os.path.join(self.rds_path, "raw", animal_id, session_name)
+        return os.path.isdir(session_path)
     
        
 
@@ -168,13 +166,14 @@ class profile:
 
         # Merge defaults with overrides
         session = {"session_name": session_name}
-        for k, default in self.SESSION_FIELDS.items():
+        for k, default in self.session_fields.items():
             value = overrides.get(k, default() if callable(default) else default)
             session[k] = value
 
         self.file[animal_id]["sessions"].append(session)
         self.save_data()
         print(f"Succesfully added session '{session_name}' to animal {animal_id} in the profile")
+        print(session)
            
            
     def remove_session(self, session_name: str):

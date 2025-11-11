@@ -2,11 +2,11 @@
     "__session_fields__": {
         "hold_duration": [],
         "has_catch": true,
-        "has_feedback": false,
+        "has_feedback": true,
         "spikeglx_crashed": false,
         "has_m2": false,
         "is_m1m1": false,
-        "task": "cca decorr",
+        "task": "",
         "good_lickometer": true
     },
     "M051": {
@@ -679,6 +679,263 @@
                 "is_m1m1": true,
                 "task": "cca decorr",
                 "good_lickometer": false
+            }
+        ]
+    },
+    "M073": {
+        "sessions": [
+            {
+                "session_name": "M073_2025_07_01_11_00",
+                "hold_duration": [
+                    300
+                ],
+                "has_catch": true,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "cca decorr",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M073_2025_07_02_11_30",
+                "hold_duration": [
+                    300,
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "cca decorr",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M073_2025_07_04_10_00",
+                "hold_duration": [
+                    3500
+                ],
+                "has_catch": true,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "cc0 decorr",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M073_2025_07_17_10_00",
+                "hold_duration": [
+                    300,
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M073_2025_07_18_10_00",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M073_2025_07_19_10_00",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": false,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
+            }
+        ]
+    },
+    "M079": {
+        "sessions": [
+            {
+                "session_name": "M079_2025_09_23_10_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": false
+            },
+            {
+                "session_name": "M079_2025_09_24_10_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M079_2025_09_25_10_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M079_2025_09_26_10_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M079_2025_09_27_15_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": false
+            },
+            {
+                "session_name": "M079_2025_09_29_11_00",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": false
+            },
+            {
+                "session_name": "M079_2025_09_30_11_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M079_2025_10_01_11_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": false
+            },
+            {
+                "session_name": "M079_2025_10_02_10_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "m1-fr-bci",
+                "good_lickometer": false
+            },
+            {
+                "session_name": "M079_2025_10_03_10_10",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "m1-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M079_2025_10_04_17_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "m1-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M079_2025_10_05_12_00",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "m1-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M079_2025_10_06_10_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "m1-fr-bci",
+                "good_lickometer": true
             }
         ]
     }
