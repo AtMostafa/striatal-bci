@@ -1,5 +1,6 @@
 {
     "__session_fields__": {
+        "animal": "",
         "hold_duration": [],
         "has_catch": true,
         "has_feedback": true,
@@ -12,6 +13,7 @@
     "M051": {
         "sessions": [
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_05_16_00",
                 "hold_duration": [
                     200
@@ -25,6 +27,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_06_15_00",
                 "hold_duration": [
                     200
@@ -38,6 +41,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_07_15_30",
                 "hold_duration": [
                     200
@@ -51,6 +55,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_08_15_30",
                 "hold_duration": [
                     200
@@ -64,6 +69,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_09_16_45",
                 "hold_duration": [
                     200
@@ -77,6 +83,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_10_16_00",
                 "hold_duration": [
                     200
@@ -90,6 +97,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_11_11_30",
                 "hold_duration": [
                     200
@@ -103,6 +111,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_12_15_30",
                 "hold_duration": [
                     200
@@ -116,6 +125,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_13_15_00",
                 "hold_duration": [
                     200
@@ -129,6 +139,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M051",
                 "session_name": "M051_2025_02_14_15_00",
                 "hold_duration": [
                     300
@@ -146,6 +157,7 @@
     "M052": {
         "sessions": [
             {
+                "animal": "M052",
                 "session_name": "M052_2025_01_21_16_00",
                 "hold_duration": [
                     100,
@@ -161,6 +173,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M052",
                 "session_name": "M052_2025_01_22_15_00",
                 "hold_duration": [
                     200,
@@ -175,6 +188,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M052",
                 "session_name": "M052_2025_01_23_15_15",
                 "hold_duration": [
                     200
@@ -188,6 +202,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M052",
                 "session_name": "M052_2025_01_24_15_00",
                 "hold_duration": [
                     200
@@ -201,6 +216,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M052",
                 "session_name": "M052_2025_01_25_14_30",
                 "hold_duration": [
                     200
@@ -214,6 +230,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M052",
                 "session_name": "M052_2025_01_27_15_00",
                 "hold_duration": [
                     200
@@ -231,6 +248,7 @@
     "M056": {
         "sessions": [
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_18_16_00",
                 "hold_duration": [
                     200
@@ -244,6 +262,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_19_11_00",
                 "hold_duration": [
                     300
@@ -257,6 +276,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_20_11_30",
                 "hold_duration": [
                     300
@@ -270,6 +290,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_21_11_00",
                 "hold_duration": [
                     400
@@ -283,6 +304,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_22_12_15",
                 "hold_duration": [
                     400
@@ -296,6 +318,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_23_15_00",
                 "hold_duration": [
                     400
@@ -309,6 +332,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_24_11_45",
                 "hold_duration": [
                     400
@@ -322,6 +346,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_25_11_00",
                 "hold_duration": [
                     400
@@ -335,6 +360,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_26_11_00",
                 "hold_duration": [
                     400
@@ -348,6 +374,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_27_11_00",
                 "hold_duration": [
                     400
@@ -361,6 +388,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_02_28_11_15",
                 "hold_duration": [
                     400
@@ -374,6 +402,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M056",
                 "session_name": "M056_2025_03_01_11_45",
                 "hold_duration": [
                     400
@@ -391,6 +420,7 @@
     "M066": {
         "sessions": [
             {
+                "animal": "M066",
                 "session_name": "M066_2025_04_09_15_45",
                 "hold_duration": [
                     200
@@ -404,6 +434,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M066",
                 "session_name": "M066_2025_04_10_15_00",
                 "hold_duration": [
                     300
@@ -417,6 +448,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M066",
                 "session_name": "M066_2025_04_11_16_00",
                 "hold_duration": [
                     300
@@ -430,6 +462,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M066",
                 "session_name": "M066_2025_04_12_14_15",
                 "hold_duration": [
                     300
@@ -443,6 +476,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M066",
                 "session_name": "M066_2025_04_13_13_45",
                 "hold_duration": [
                     300
@@ -456,6 +490,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M066",
                 "session_name": "M066_2025_04_14_11_30",
                 "hold_duration": [
                     400
@@ -469,6 +504,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M066",
                 "session_name": "M066_2025_04_15_11_45",
                 "hold_duration": [
                     400
@@ -482,6 +518,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M066",
                 "session_name": "M066_2025_04_16_12_00",
                 "hold_duration": [
                     400
@@ -499,6 +536,7 @@
     "M071": {
         "sessions": [
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_20_10_45",
                 "hold_duration": [
                     200
@@ -512,6 +550,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_21_11_00",
                 "hold_duration": [
                     300
@@ -525,6 +564,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_22_11_00",
                 "hold_duration": [
                     400
@@ -538,6 +578,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_23_11_15",
                 "hold_duration": [
                     400
@@ -551,6 +592,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_24_11_00",
                 "hold_duration": [
                     400
@@ -564,6 +606,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_25_12_00",
                 "hold_duration": [
                     400
@@ -577,6 +620,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_26_11_15",
                 "hold_duration": [
                     500
@@ -590,6 +634,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_27_11_15",
                 "hold_duration": [
                     500
@@ -603,6 +648,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_28_11_15",
                 "hold_duration": [
                     500
@@ -616,6 +662,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_29_10_30",
                 "hold_duration": [
                     500
@@ -629,6 +676,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_05_30_11_00",
                 "hold_duration": [
                     500
@@ -642,6 +690,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_06_03_10_30",
                 "hold_duration": [
                     500
@@ -655,6 +704,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_06_04_11_00",
                 "hold_duration": [
                     500
@@ -668,6 +718,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M071",
                 "session_name": "M071_2025_06_05_10_45",
                 "hold_duration": [
                     500
@@ -685,6 +736,7 @@
     "M073": {
         "sessions": [
             {
+                "animal": "M073",
                 "session_name": "M073_2025_07_01_11_00",
                 "hold_duration": [
                     300
@@ -698,6 +750,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M073",
                 "session_name": "M073_2025_07_02_11_30",
                 "hold_duration": [
                     300,
@@ -712,6 +765,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M073",
                 "session_name": "M073_2025_07_04_10_00",
                 "hold_duration": [
                     3500
@@ -725,6 +779,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M073",
                 "session_name": "M073_2025_07_17_10_00",
                 "hold_duration": [
                     300,
@@ -739,6 +794,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M073",
                 "session_name": "M073_2025_07_18_10_00",
                 "hold_duration": [
                     200
@@ -752,6 +808,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M073",
                 "session_name": "M073_2025_07_19_10_00",
                 "hold_duration": [
                     200
@@ -769,6 +826,7 @@
     "M079": {
         "sessions": [
             {
+                "animal": "M079",
                 "session_name": "M079_2025_09_23_10_30",
                 "hold_duration": [
                     200
@@ -782,6 +840,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_09_24_10_30",
                 "hold_duration": [
                     200
@@ -795,6 +854,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_09_25_10_30",
                 "hold_duration": [
                     200
@@ -808,6 +868,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_09_26_10_30",
                 "hold_duration": [
                     200
@@ -821,6 +882,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_09_27_15_30",
                 "hold_duration": [
                     200
@@ -834,6 +896,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_09_29_11_00",
                 "hold_duration": [
                     200
@@ -847,6 +910,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_09_30_11_30",
                 "hold_duration": [
                     200
@@ -860,6 +924,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_10_01_11_30",
                 "hold_duration": [
                     200
@@ -873,6 +938,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_10_02_10_30",
                 "hold_duration": [
                     200
@@ -886,6 +952,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_10_03_10_10",
                 "hold_duration": [
                     200
@@ -899,6 +966,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_10_04_17_30",
                 "hold_duration": [
                     200
@@ -912,6 +980,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_10_05_12_00",
                 "hold_duration": [
                     200
@@ -925,6 +994,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M079",
                 "session_name": "M079_2025_10_06_10_30",
                 "hold_duration": [
                     200
@@ -942,6 +1012,7 @@
     "M080": {
         "sessions": [
             {
+                "animal": "M080",
                 "session_name": "M080_2025_08_29_10_00",
                 "hold_duration": [
                     200
@@ -955,6 +1026,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_08_31_10_00",
                 "hold_duration": [
                     200
@@ -968,6 +1040,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_01_10_00",
                 "hold_duration": [
                     200
@@ -981,6 +1054,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_02_10_10",
                 "hold_duration": [
                     200
@@ -994,6 +1068,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_03_10_10",
                 "hold_duration": [
                     200
@@ -1007,6 +1082,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_04_10_10",
                 "hold_duration": [
                     200
@@ -1020,6 +1096,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_05_10_10",
                 "hold_duration": [
                     200
@@ -1033,6 +1110,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_06_10_10",
                 "hold_duration": [
                     200
@@ -1046,6 +1124,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_10_10_30",
                 "hold_duration": [
                     200
@@ -1059,6 +1138,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_11_10_30",
                 "hold_duration": [
                     200
@@ -1072,6 +1152,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_12_11_30",
                 "hold_duration": [
                     200
@@ -1085,6 +1166,7 @@
                 "good_lickometer": true
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_13_12_00",
                 "hold_duration": [
                     200
@@ -1098,6 +1180,7 @@
                 "good_lickometer": false
             },
             {
+                "animal": "M080",
                 "session_name": "M080_2025_09_15_10_30",
                 "hold_duration": [
                     200
@@ -1109,6 +1192,66 @@
                 "is_m1m1": false,
                 "task": "str-fr-bci",
                 "good_lickometer": false
+            }
+        ]
+    },
+    "M084": {
+        "sessions": [
+            {
+                "animal": "M084",
+                "session_name": "M084_2025_10_21_12_00",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": false
+            },
+            {
+                "animal": "M084",
+                "session_name": "M084_2025_10_22_10_00",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "animal": "M084",
+                "session_name": "M084_2025_10_23_10_00",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "animal": "M084",
+                "session_name": "M084_2025_10_24_10_30",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "str-fr-bci",
+                "good_lickometer": true
             }
         ]
     }

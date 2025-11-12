@@ -170,6 +170,9 @@ class profile:
             value = overrides.get(k, default() if callable(default) else default)
             session[k] = value
 
+        # Always stamp the owning animal ID
+        session["animal"] = animal_id
+
         self.file[animal_id]["sessions"].append(session)
         self.save_data()
         print(f"Succesfully added session '{session_name}' to animal {animal_id} in the profile")
@@ -287,17 +290,6 @@ class profile:
         Return a list of all animal IDs (i.e. top-level non-reserved keys).
         """
         return [animal_id for animal_id, _ in self._iter_animals()]
-
-
-    def get_sessions_for_animal(self, animal_id: str) -> list:
-        """
-        Return a list of session_name values for a given animal.
-        """
-        if animal_id not in self.file:
-            raise ValueError(f"Animal '{animal_id}' not found in the profile.")
-        
-        sessions = self.file[animal_id].get("sessions", [])
-        return [s["session_name"] for s in sessions if "session_name" in s]
 
 
     def get_all_sessions(self) -> list:
