@@ -145,13 +145,12 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
     return df2
 
 
-def preprocess_general(df, remove_first_trial=True, min_len_trial=2, remove_mua=False, remove_low_firing_neurons=True):
+def preprocess_general(df, min_len_trial=2, remove_mua=False, remove_low_firing_neurons=True):
     """
     This function is the general preprocessing
     
     INPUTS
     df(pandas dataframe): pyaldata dataframe
-    remove_first_trial (bool): (default = True) Remove the first trial of the session. This will also correct the inices so the trial is completely remove. Useful for the first 5 mins of the BCI not ready yet.
     min_len_trial (int): (default = 2) Remove trials with length < min_len_trial. If you want to discard short trials. Remove len=1 trials is useful becuase the numpy arrays will trigger a lot of errors in the pyaldata funcions
     remove_mua (bool): (default = True) Remove all units labeled as mua from kilosort.
     
@@ -299,3 +298,39 @@ def pyal_info(df):
     _= [print('Neurons in',col, ': ', df[col][0].shape[1]) for col in df.columns if col.endswith('spikes')]
     _= [print('Trials of', trial_name, ': ', np.sum(df['trial_name']==trial_name)) for trial_name in set(df['trial_name'])]
 
+def combine_neural_fields(df):
+    """
+    This function will combine all the neural fields with a new prefix called "combined"
+    It will reorder the neurons based on the channel number, new order can be found in 
+    "combined_chan_best" and "combined_unit_guide"
+    """
+    
+    areas = [col.split("_")[0] for col in df.columns if col.endswith('_spikes')]
+    
+    # combined_unit_guide
+    combined_unit_guide = []
+    combined_chan_best = []
+    combined_kslabel = []
+    for area in areas:
+        combined_unit_guide.append(df[area + "_unit_guide"][0])
+        combined_chan_best.append(df[area + "_chan_best"][0])
+        combined_kslabel.append(df[area + "_kslabel"][0])
+    combined_unit_guide = np.vstack(combined_unit_guide)
+    combined_chan_best = np.hstack(combined_chan_best)
+    combined_kslabel = np.hstack(combined_kslabel)
+    
+    # Reorder neurons based on channel number
+    sort_idx = np.argsort(combined_unit_guide[:,0])
+    df["combined_unit_guide"] = [combined_unit_guide[sort_idx,:]] * len(df)
+    df["combined_chan_best"] = [combined_chan_best[sort_idx]] * len(df)
+    df["combined_kslabel"] = [combined_kslabel[sort_idx]] * len(df)
+
+    # Get other neural fields as anything that starts with the name of a brain area (i.e. spikes, rates...)
+    # Then combine and reorder the neurons
+    signals = [col.split("_", 1)[1] for col in df.columns if col.startswith(areas[0]) and not col.endswith(("chan_best", "unit_guide", "kslabel"))]
+    for signal in signals:
+        fields = [f"{a}_{signal}" for a in areas]
+        df[f'combined_{signal}'] = [np.hstack([row[field] for field in fields])[:, sort_idx]
+        for _, row in df.iterrows()]
+
+    return df
