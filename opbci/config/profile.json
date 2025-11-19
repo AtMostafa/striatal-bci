@@ -1254,5 +1254,38 @@
                 "good_lickometer": true
             }
         ]
+    },
+    "M092": {
+        "sessions": [
+            {
+                "session_name": "M092_2025_11_18_11_00",
+                "animal": "M092",
+                "hold_duration": [
+                    300,
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "rrr decorr",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M092_2025_11_19_10_00",
+                "animal": "M092",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "rrr decorr",
+                "good_lickometer": true
+            }
+        ]
     }
 }
