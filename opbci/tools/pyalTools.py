@@ -284,6 +284,9 @@ def do_pca(df, pca_dims = 10):
 
     # Do PCA on the firing rates
     for area in areas:
+        if df[area + "_rates"][0].shape[1] < pca_dims:
+            print(f"Ignoring area {area} becuase not enough neurons for PCA")
+            
         df = pyal.dim_reduce(df, PCA(pca_dims), area + "_rates", area + "_pca")
 
     return df
