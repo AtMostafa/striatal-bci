@@ -117,8 +117,8 @@ def rrr(X: np.ndarray,
     
     Returns:
         r2 (float): R2 value, explained variance through the bottleneck dimensions
-        w, v (np.ndarray): Projection matrices
-        Zx, Zy (np.ndarray): Projected data
+        w, v (np.ndarray): Projection matrices for X and Y to the bottleneck space
+        Zx, Zy (np.ndarray): Projected data in the bottleneck space
     
     Signature:
         r2 = rrr(X, Y, rank=2)
