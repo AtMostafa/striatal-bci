@@ -9,7 +9,7 @@ class profile:
     RESERVED_PREFIX = "__"
     
     def __init__(self, 
-                 profile_path: str = params.profile_path, 
+                 profile_path: str = params.profilePath, 
                  data_path: str = params.root,
                  rds_path: str = params.rds):
         """
