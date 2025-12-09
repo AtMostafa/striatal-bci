@@ -42,7 +42,8 @@ class bci_session:
         self._config = None # bci_config
         self._hold_times = None  # the hold times
         self._bin_size = None  # the bin size in seconds
-
+        self._prerec = None  # prerec in pyaldata format
+        
     def __repr__(self):
         return f"bci_session({self.session_path})"
 
@@ -78,11 +79,17 @@ class bci_session:
     
     @property
     def bin_size(self):
-        "bin_size of the session in seconds"
+        "bin_size of the session logs in seconds"
         if self._bin_size is None:
             self.load_bin_size()
         return self._bin_size
     
+    @property
+    def prerec(self):
+        "load prerec kilosorted data in pyaldata format"
+        if self._prerec is None:
+            self.load_prerec()
+        return self._prerec
     
         
     def load_logs(self):
@@ -101,6 +108,13 @@ class bci_session:
         "load the bin size from the session config and add the `self._bin_size` to the object in seconds"
         self._bin_size = int(self.config['BinSize'])/1000
         return self._bin_size
+    
+    def load_prerec(self):
+        "load prerecording data in pyaldata format"
+        prerec_path = self.session_path / (self.session + '_prerec')
+        self._prerec = pyal.load_pyaldata(prerec_path)
+        # MISISNG: CLEAN PREREC DATA
+        return self._prerec
 
     def get_log_data(self, var: str):
         """
