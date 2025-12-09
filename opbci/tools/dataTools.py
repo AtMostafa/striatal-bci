@@ -113,7 +113,7 @@ class bci_session:
         "load prerecording data in pyaldata format"
         prerec_path = self.session_path / (self.session + '_prerec')
         self._prerec = pyal.load_pyaldata(prerec_path)
-        # MISISNG: CLEAN PREREC DATA
+        self._prerec = clean_prerec_pyal(self._prerec)
         return self._prerec
 
     def get_log_data(self, var: str):
@@ -400,3 +400,31 @@ def sliding_window_view(arr: np.ndarray,
 
     return as_strided(arr, shape=new_shape, strides=new_strides, writeable=False)
 
+def clean_prerec_pyal(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Clean pre-recording neural data fields from a pyaldata-style to only keep the
+    neural data in a single-row new df. It also corrects for caps in the field names.
+     
+    Returns
+    -------
+    pandas.DataFrame
+        A single-row DataFrame containing neural fields as kslabel or chan_best 
+        and concatenated spikes.
+    """
+    
+    # Get neural fields to keep
+    spike_fields = [col for col in df.columns if col.endswith('_spikes')]
+    prefixes = [x.rsplit("_", 1)[0] for x in spike_fields]
+    cols_to_keep = [col.lower() for col in df.columns if col.startswith(tuple(prefixes))]
+    
+    new_df = pd.DataFrame(columns=cols_to_keep)
+    for p in prefixes:
+        # Spikes info fields
+        new_df[p.lower() + '_chan_best'] = [df[p + '_chan_best'][0]]
+        new_df[p.lower() + '_unit_guide'] = [df[p + '_unit_guide'][0]]
+        new_df[p.lower() + '_kslabel'] = [df[p + '_kslabel'][0]]
+        # Concatenate and add spikes
+        arrays = [x for x in df[p + '_spikes'] if x.size > 0] # remove empty arrays
+        new_df[p.lower() + '_spikes'] = [np.concatenate(arrays, axis=0)]
+        
+    return new_df
