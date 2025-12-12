@@ -426,5 +426,8 @@ def clean_prerec_pyal(df: pd.DataFrame) -> pd.DataFrame:
         # Concatenate and add spikes
         arrays = [x for x in df[p + '_spikes'] if x.size > 0] # remove empty arrays
         new_df[p.lower() + '_spikes'] = [np.concatenate(arrays, axis=0)]
+    
+    # Add other fields
+    new_df['bin_size'] = df['bin_size'][0]
         
     return new_df
