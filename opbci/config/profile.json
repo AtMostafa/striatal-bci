@@ -1529,5 +1529,65 @@
                 "good_lickometer": true
             }
         ]
+    },
+    "M098": {
+        "sessions": [
+            {
+                "session_name": "M098_2026_01_13_10_30",
+                "animal": "M098",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "m1-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M098_2026_01_14_10_30",
+                "animal": "M098",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": true,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "m1-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M098_2026_01_15_10_30",
+                "animal": "M098",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "m1-fr-bci",
+                "good_lickometer": true
+            },
+            {
+                "session_name": "M098_2026_01_16_10_30",
+                "animal": "M098",
+                "hold_duration": [
+                    200
+                ],
+                "has_catch": true,
+                "has_feedback": true,
+                "spikeglx_crashed": false,
+                "has_m2": false,
+                "is_m1m1": false,
+                "task": "m1-fr-bci",
+                "good_lickometer": true
+            }
+        ]
     }
 }
