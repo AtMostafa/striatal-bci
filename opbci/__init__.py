@@ -12,7 +12,8 @@ from .tools import (
     behavTools,
     read_npx,
     motionTools,
-    bciSimTools
+    bciSimTools,
+    frbciTools
 )
 
 __all__ = [
@@ -29,5 +30,6 @@ __all__ = [
     "read_npx",
     "defs",
     "motionTools",
-    "bciSimTools"
+    "bciSimTools",
+    "frbciTools"
 ]
