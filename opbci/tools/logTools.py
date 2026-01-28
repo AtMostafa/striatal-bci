@@ -316,7 +316,9 @@ def load_channel_map(df: pd.DataFrame) -> dict:
         chmap_dict = {key: np.array(value) for key, value in chmap_list[0].items()}  # Convert to NumPy arrays
     except: # new chmap
         chmap_dict = {key: np.array(value) for key, value in chmap_list.items()}  # Convert to NumPy arrays
-
+    # add lower case area names
+    for key in list(chmap_dict.keys()):
+        chmap_dict[key.lower()] = chmap_dict[key]    
     return chmap_dict
 
 def load_bci_config(df: pd.DataFrame) -> dict[str,str]:
