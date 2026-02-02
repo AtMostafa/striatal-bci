@@ -111,7 +111,7 @@ def get_bci_area(df, bci_chs):
             continue
         else:
             bci_area = area
-            print(f"Found bci channels in {area}")
+            # print(f"Found bci channels in {area}")
             break
     return bci_area
 
