@@ -3,8 +3,38 @@ import warnings
 import numpy as np
 import pyaldata as pyal
 import matplotlib.pyplot as plt
+from sklearn.decomposition import PCA
 from . import utilityTools, pyalTools
 
+
+def frbci_preprocess(session, pca_dims = 10):
+    "adds useful fields to dataframe for bci analysis, including session-long PCA on cp and mop rates"
+    df0 = pyalTools.preprocess_general(session.pyal)
+    # df0 = pyal.combine_time_bins(df0, int(defs.BIN_SIZE / df0['bin_size'][0]))
+
+    df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "cp_rates", "cp_pca")
+    df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "mop_rates", "mop_pca")
+    df0 = pyal.select_trials(df0, f"trial_length > {1 / df0["bin_size"][0]}")
+
+    bci_ch_list = session.chmap['BCI']
+    bci_area = get_bci_area(df0, bci_ch_list)
+    bci_ch_mask = np.isin(df0[f"{bci_area}_unit_guide"][0][:,0], bci_ch_list)
+    dls_ch_list = session.chmap['CP'][session.chmap['CP'] > session.chmap['CP'].max() // 2]
+    dls_mask = np.isin(df0.cp_unit_guide[0][:,0], dls_ch_list)
+    ext_bci_ch_list = np.arange(bci_ch_list[0]-5,bci_ch_list[-1]+6)
+    ext_bci_ch_mask = np.isin(df0[f"{bci_area}_unit_guide"][0][:,0], ext_bci_ch_list)
+
+    # sum of firing rates of bci units
+    df0['bci_rate'] = df0[f'{bci_area}_rates'].apply(lambda row: row[:,bci_ch_mask].sum(axis=1, keepdims=True))
+
+    df0['notbci_rates'] = df0[f'{bci_area}_rates'].apply(lambda row: row[:,np.logical_not(ext_bci_ch_mask)])
+    df0['dls_rates'] = df0['cp_rates'].apply(lambda row: row[:,dls_mask])
+    df0['vs_rates'] = df0['cp_rates'].apply(lambda row: row[:,np.logical_not(dls_mask)])
+    if bci_area == 'cp':
+        df0['dls_notbci_rates'] = df0['cp_rates'].apply(lambda row: row[:,np.logical_and(dls_mask,np.logical_not(bci_ch_mask))])
+    
+    df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "notbci_rates", "notbci_pca")
+    return df0
 
 
 ################################################################################################
@@ -343,4 +373,3 @@ def get_changed_neurons_dist(session, df, change, threshold=3, area=False):
         
         return dls_tuned_dist, mop_tuned_dist
 
-    
