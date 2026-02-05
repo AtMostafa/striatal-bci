@@ -23,7 +23,7 @@ dependencies = [
     "opencv-python",
     "pypdf2",
     "pyaldata @ git+https://github.com/BeNeuroLab/pyaldata.git",
-    "bnd @ git+https://github.com/BeNeuroLab/bnd.git@add-package-interface",
+    "bnd @ git+https://github.com/BeNeuroLab/bnd.git",
 ]
 
 [tool.setuptools.packages.find]

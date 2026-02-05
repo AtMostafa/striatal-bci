@@ -9,7 +9,7 @@ uv venv
 
 2) Activate it:
 ```bash
-source .venv/bin/activate
+source .venv/Scripts/activate
 ```
 
 3) Install the project and dependencies:
