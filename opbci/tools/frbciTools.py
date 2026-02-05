@@ -199,44 +199,6 @@ def cm_aligned(session, df, t_before, t_after):
     plt.show()  
     
 
-def restrict_to_interval_inclusive(df, start_point_name='idx_cursor_match', t_before=-1.5, t_after=1.5, extract_field='combined_rates', only_rewarded=True):
-    '''
-    Custom restrict_to_interval function that will include time before/after cursor match found in the other trials.
-    For simplicity, it will return the relevant signal already concatenated into a 3D array
-    
-    Args:
-        df: pyaldata DataFrame with `start_point_name` and the field in `extract_field`.
-        start_point_name (str): Name of the column in df with the start point indices.
-        t_before (float): Time before cursor match in seconds.
-        t_after (float): Time after cursor match in seconds.
-        extract_field (str): Name of the column in df with the data to extract.
-        only_rewarded (bool): If True, only include rewarded trials.
-        
-    Returns:
-        np.ndarray: Extracted data of shape (n_trials, n_timepoints, n_neurons).
-    '''
-    
-    n_before = int(t_before/df.bin_size[0])
-    n_after = int(t_after/df.bin_size[0])
-    
-    # Get absolute values for cm with respect to session start
-    if only_rewarded:
-        idx_cm = [cm + start for cm, start, reward in zip(df[start_point_name], df["idx_trial_start"], df["reward"]) if (cm.size>0) & (reward==True)]
-    else:
-        idx_cm = [cm + start for cm, start in zip(df[start_point_name], df["idx_trial_start"]) if cm.size>0]
-    idx_cm = np.asarray(idx_cm, dtype=int)
-    # Concatenate all data for the extract field
-    extracted_data = np.vstack(df[extract_field])
-
-    # Check that there is enough data before and after cm
-    idx_good_cm = idx_cm[(idx_cm + n_before >= 0) & (idx_cm + n_after < extracted_data.shape[0])]
-
-    # Get the slices and stack them into an array
-    data = np.stack([extracted_data[i + n_before : i + n_after + 1, :] for i in idx_good_cm], axis=0)
-        
-    return data
-
-
 def cm_raster(session, df, t_before, t_after, only_rewarded=False): 
     """Plot normalized trial average firing-rate raster aligned to cursor match.
 
@@ -251,20 +213,23 @@ def cm_raster(session, df, t_before, t_after, only_rewarded=False):
         None
     """
 
-    combined_rates = restrict_to_interval_inclusive(df, start_point_name='idx_cursor_match', t_before=t_before, t_after=t_after, extract_field='combined_rates', only_rewarded=only_rewarded)
-    all_time_normalization = np.max(np.concatenate(df.combined_rates), axis=0)
+    if 'combined_unit_guide' not in df.columns:
+        df = pyalTools.combine_neural_fields(df)
+    combined_rates = pyalTools.restrict_to_interval_inclusive(df, start_point_name='idx_cursor_match', t_before=t_before, t_after=t_after, extract_field='combined_rates', only_rewarded=only_rewarded)
+    
+    max_fr_neurons = np.max(np.concatenate(df.combined_rates), axis=0)
     mean_combined_rates = np.mean(combined_rates, axis=0)
-    mean_combined_rates = mean_combined_rates/all_time_normalization
+    mean_combined_rates = mean_combined_rates/max_fr_neurons
 
-    _, bci_neurons = get_bci_channels(session, df)
+    session, df, _, bci_neurons = get_bci_channels(session, df)
     mop_edge_neuron, cp_edge_neuron = get_area_limits(df)
     
     data = mean_combined_rates.copy()
+    time = np.arange(data.shape[0])*df.bin_size[0] + t_before
     # data[data>0.5] = 0.5
     plt.figure(figsize=(6, 8))
     plt.imshow(data.T, aspect='auto', cmap='magma',origin="lower", extent=(time[0], time[-1], 0, data.shape[1]))
-    plt.axvline(0, color="w", linestyle="--", linewidth=1)  # line at 0.5 s
-    # plt.axvline(-1.5, color="w", linestyle="--", linewidth=1)  # line at 0.5 s
+    plt.axvline(0, color="w", linestyle="--", linewidth=1)  # line at cursor match
     plt.axhline(bci_neurons[0], color="w", linestyle="--", linewidth=1)
     plt.axhline(bci_neurons[-1], color="w", linestyle="--", linewidth=1)
     plt.axhline(mop_edge_neuron, color=(0, 1, 1), linestyle="--", linewidth=1)
@@ -276,35 +241,6 @@ def cm_raster(session, df, t_before, t_after, only_rewarded=False):
     plt.suptitle(f'{session.session}   trials={combined_rates.shape[0]}')
     # plt.savefig('Raster_at_cursor_match.pdf')
     plt.show()
-    
-    
-# Plot number of neurons
-def plot_n_neurons(sessions, n_mop, n_cp):
-    """Plot MOp, CP, and total neuron counts across sessions.
-
-    Args:
-        sessions (list[str]): Session labels for the x-axis.
-        n_mop (list[int]): MOp neuron counts per session.
-        n_cp (list[int]): CP neuron counts per session.
-
-    Returns:
-        None
-    """
-
-    n_total = np.array(n_mop) + np.array(n_cp)
-    
-    plt.figure(figsize=(15,6))
-
-    plt.plot(sessions, n_mop, label = "mop neurons", marker='o')
-    plt.plot(sessions, n_cp, label = "cp neurons", marker='o')
-    plt.plot(sessions, n_total, label = "total neurons", marker='o')
-    plt.xticks(rotation=45)
-    plt.ylabel('Number of neurons')
-    plt.title('Number of neurons across sessions')
-    plt.grid()
-    plt.legend()
-
-    plt.show()    
     
     
 # Plot percentage of change per neuron    
@@ -321,28 +257,25 @@ def cm_change(session, df, only_rewarded=True, change_type='perc_change', do_plo
     Returns:
         np.ndarray: Per-trial change values, shape (n_trials, n_neurons).
     """
+
+    t0, t1 = -0.1, 0.1
+    cm_rates = pyalTools.restrict_to_interval_inclusive(df, start_point_name='idx_cursor_match', t_before=t0, t_after=t1, extract_field='combined_rates', only_rewarded=only_rewarded)
+
+    mean_fr_neurons = np.mean(np.concatenate(df.combined_rates), axis=0)
     
-    all_time_baseline = np.mean(np.concatenate(df.combined_rates), axis=0)
-
-    t0 = -0.1
-    t1 = 0.1
-    n0 = int(t0/df.bin_size[0])
-    n1 = int(t1/df.bin_size[0])
-    cm_rates = restrict_to_interval_inclusive(df, start_point_name='idx_cursor_match', rel_start=n0, rel_end=n1, extract_field='combined_rates', only_rewarded=only_rewarded)
-
     cm_rates = np.mean(cm_rates, axis=1)
     if change_type =='diff':
-        change = cm_rates-all_time_baseline
+        change = cm_rates-mean_fr_neurons
     elif change_type =='perc_change':
-        change = (cm_rates-all_time_baseline)/all_time_baseline
+        change = (cm_rates-mean_fr_neurons)/mean_fr_neurons
     elif change_type =='ratio':
-        change = cm_rates/all_time_baseline
+        change = cm_rates/mean_fr_neurons
     
     if do_plot:
-        _, bci_neurons = get_bci_channels(session, df)
+        session, df, _, bci_neurons = get_bci_channels(session, df)
         mop_edge_neuron, cp_edge_neuron = get_area_limits(df)
 
-        fig, ax = plt.subplots(figsize=(10, 4))
+        _, ax = plt.subplots(figsize=(10, 4))
         utilityTools.shaded_errorbar(ax, np.arange(change.shape[1]), change.T)
         ax.axvline(bci_neurons[0], color="red", linestyle="--", linewidth=1)
         ax.axvline(bci_neurons[-1], color="red", linestyle="--", linewidth=1)
@@ -357,45 +290,57 @@ def cm_change(session, df, only_rewarded=True, change_type='perc_change', do_plo
     return change
 
 def get_perc_changed_neurons(df, change, threshold=3):
-    # I want to discard vetral striatum, so I'll discard all units belonging to the first 120 channels
+    """Compute percent of tuned neurons in DLS and MOP based on a change threshold.
+    I want to discard vetral striatum, so I'll discard all units belonging to the first 120 channels
+
+    Args:
+        df: pyaldata DataFrame with `combined_unit_guide`, `cp_unit_guide`, and `mop_unit_guide`.
+        change (np.ndarray): Per-trial change values, shape (n_trials, n_neurons) from funciton "cm_change"
+        threshold (float): Threshold on mean change for a neuron to be counted as tuned.
+
+    Returns:
+        tuple[float, float]: (dls_change, mop_change) percentage of tuned neurons in DLS and MOP.
+    """
     
     cp_edge_ch = np.max(df['cp_unit_guide'][0][:,0])
     dls_neurons = np.where((df['combined_unit_guide'][0][:,0]>120) & (df['combined_unit_guide'][0][:,0]<=cp_edge_ch))[0]
     mop_edge_ch = np.min(df['mop_unit_guide'][0][:,0])
     mop_neurons = np.where(df['combined_unit_guide'][0][:,0]>=mop_edge_ch)[0]
 
-    change = np.mean(change, axis=0)
-    tuned = change>threshold
+    mean_change = np.mean(change, axis=0)
+    tuned = mean_change>threshold
     
     dls_change = np.sum(tuned[dls_neurons])/len(dls_neurons)*100
     mop_change = np.sum(tuned[mop_neurons])/len(mop_neurons)*100
 
     return dls_change, mop_change
 
-def plot_perc_change(bci_area, animal, dls_change, mop_change, threshold):
+
+def get_changed_neurons_dist(session, df, change, threshold=3, area=False):
     
-    areas = sorted(set(bci_area))
-    animals = sorted(set(animal))
+    mean_change = np.mean(change, axis=0)
+    tuned_neurons = np.where(mean_change>threshold)
 
-    colour_map = {areas[0]: "tab:blue", areas[1]: "tab:orange"}
-    marker_map = dict(zip(animals, ["o", "s", "^", "D"]))  # 4 markers
+    unit_guide = df['combined_unit_guide'][0][:,0]
+    tuned_chs = unit_guide[tuned_neurons]
 
-    for a in areas:
-        for an in animals:
-            idx = [(ba == a) and (ani == an) for ba, ani in zip(bci_area, animal)]
-            if any(idx):
-                plt.scatter(
-                    [d for d,i in zip(dls_change, idx) if i],
-                    [m for m,i in zip(mop_change, idx) if i],
-                    c=colour_map[a],
-                    marker=marker_map[an],
-                    label=f"{an}, {a} BCI",
-                    alpha=0.7
-                )
-    # plt.xlim(0, 100)
-    # plt.ylim(0, 100)
-    plt.xlabel("Percentage of neurons in DLS (%)")
-    plt.ylabel("Percentage of neurons in MOP (%)")
-    plt.title(f"Percentage of neurons whose activity increased more than {threshold*100} % at CM")
-    plt.legend()
-    plt.show()
+    session, df, bci_chs, _ = get_bci_channels(session, df)
+    main_bci_ch = bci_chs[2] # middle bci channel
+
+    if not area:
+        tuned_dist = tuned_chs-main_bci_ch
+        
+        return tuned_dist
+    
+    if area:
+        
+        mop_edge_ch = np.min(df['mop_unit_guide'][0][:,0])
+        cp_edge_ch = np.max(df['cp_unit_guide'][0][:,0])
+        dls_edge_ch = 120
+        
+        mop_tuned_dist = tuned_chs[tuned_chs > mop_edge_ch] -main_bci_ch
+        dls_tuned_dist = tuned_chs[(tuned_chs > dls_edge_ch) & (tuned_chs < cp_edge_ch)] -main_bci_ch
+        
+        return dls_tuned_dist, mop_tuned_dist
+
+    

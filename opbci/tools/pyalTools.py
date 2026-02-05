@@ -337,3 +337,41 @@ def combine_neural_fields(df):
         for _, row in df.iterrows()]
 
     return df
+
+
+def restrict_to_interval_inclusive(df, start_point_name, t_before, t_after, extract_field, only_rewarded=True):
+    '''
+    Custom restrict_to_interval function that will include time before/after cursor match found in the other trials.
+    For simplicity, it will return the relevant signal already concatenated into a 3D array
+    
+    Args:
+        df: pyaldata DataFrame with `start_point_name` and the field in `extract_field`.
+        start_point_name (str): Name of the column in df with the start point indices.
+        t_before (float): Time before cursor match in seconds. It has to be negative to be before the event.
+        t_after (float): Time after cursor match in seconds.
+        extract_field (str): Name of the column in df with the data to extract.
+        only_rewarded (bool): If True, only include rewarded trials.
+        
+    Returns:
+        np.ndarray: Extracted data of shape (n_trials, n_timepoints, n_neurons).
+    '''
+    
+    n_before = int(t_before/df.bin_size[0])
+    n_after = int(t_after/df.bin_size[0])
+    
+    # Get absolute values for cm with respect to session start
+    if only_rewarded:
+        idx_cm = [cm + start for cm, start, reward in zip(df[start_point_name], df["idx_trial_start"], df["reward"]) if (cm.size>0) & (reward==True)]
+    else:
+        idx_cm = [cm + start for cm, start in zip(df[start_point_name], df["idx_trial_start"]) if cm.size>0]
+    idx_cm = np.asarray(idx_cm, dtype=int)
+    # Concatenate all data for the extract field
+    extracted_data = np.vstack(df[extract_field])
+
+    # Check that there is enough data before and after cm
+    idx_good_cm = idx_cm[(idx_cm + n_before >= 0) & (idx_cm + n_after < extracted_data.shape[0])]
+
+    # Get the slices and stack them into an array
+    data = np.stack([extracted_data[i + n_before : i + n_after + 1, :] for i in idx_good_cm], axis=0)
+        
+    return data
