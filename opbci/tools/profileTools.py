@@ -302,7 +302,7 @@ class profile:
         return all_sessions
 
 
-    def print_session(self, session_name: str) -> None:
+    def print_session(self, session_name: str, do_print = True) -> str:
         """
         Print all fields for a session entry by its session_name.
 
@@ -311,12 +311,15 @@ class profile:
         session_name : str
             Full session name, e.g. "M001_2025_01_01_10_00".
         """
+        out = ''
         for _, animal_data in self._iter_animals():
             for session in animal_data.get("sessions", []):
                 if session.get("session_name") == session_name:
                     for key, value in session.items():
-                        print(f"{key}: {value}")
-                    return
+                        if do_print:
+                            print(f"{key}: {value}")
+                        out += f"{key}: {value}\n"
+                    return out
 
         raise ValueError(f"Session '{session_name}' not found in the profile.")
     
