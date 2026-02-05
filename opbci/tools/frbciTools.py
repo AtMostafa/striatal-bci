@@ -1,5 +1,5 @@
 "Tools to analyze firing rate BCI"
-
+import warnings
 import numpy as np
 import pyaldata as pyal
 import matplotlib.pyplot as plt
@@ -59,7 +59,7 @@ def change_bci_channels(session, df):
             # New bci channels
             bci_chs = np.arange(185, 190)
             session.chmap['BCI'] = bci_chs
-            print("BCI CHANNELS CHANGED!")  
+            warnings.warn("BCI CHANNELS CHANGED!")  
         
     elif session.session == "M079_2025_09_25_10_30":
         if not np.array_equal(session.chmap['BCI'], np.arange(182, 187)):      
@@ -69,7 +69,7 @@ def change_bci_channels(session, df):
             # New bci channels
             bci_chs = np.arange(182, 187)
             session.chmap['BCI'] = bci_chs
-            print("BCI CHANNELS CHANGED!")          
+            warnings.warn("BCI CHANNELS CHANGED!")          
         
     elif session.session == "M079_2025_09_26_10_30":
         if not np.array_equal(session.chmap['BCI'], np.arange(179, 184)):         
@@ -79,7 +79,7 @@ def change_bci_channels(session, df):
             # New bci channels
             bci_chs = np.arange(179, 184)
             session.chmap['BCI'] = bci_chs
-            print("BCI CHANNELS CHANGED!")        
+            warnings.warn("BCI CHANNELS CHANGED!")        
     
     elif session.session == "M098_2026_01_23_10_00":
         if not np.array_equal(session.chmap['BCI'], np.arange(276, 281)):      
@@ -89,7 +89,7 @@ def change_bci_channels(session, df):
             # New bci channels
             bci_chs = np.arange(276, 281)
             session.chmap['BCI'] = bci_chs
-            print("BCI CHANNELS CHANGED!")      
+            warnings.warn("BCI CHANNELS CHANGED!")      
             
     return session, df
 

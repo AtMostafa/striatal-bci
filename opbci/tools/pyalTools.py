@@ -1,5 +1,6 @@
 "# This is a collection of usuful functions to use on pyaldata"
 
+import warnings
 import pandas as pd
 import numpy as np
 import pyaldata as pyal
@@ -123,9 +124,9 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
             chunk_error.append(f'error in chunk{i} col {col}: {str(e)}')
             continue
     if chunk_error:
-        print("Errors encountered during chunk processing:")
+        warnings.warn("Errors encountered during chunk processing:")
         for error in chunk_error:
-            print(error)
+            warnings.warn(error)
 
     df2 = pd.DataFrame(data_for_df2, columns=df2.columns)
     for col in df2.columns:
@@ -285,7 +286,7 @@ def do_pca(df, pca_dims = 10):
     # Do PCA on the firing rates
     for area in areas:
         if df[area + "_rates"][0].shape[1] < pca_dims:
-            print(f"Ignoring area {area} becuase not enough neurons for PCA")
+            warnings.warn(f"Ignoring area {area} becuase not enough neurons for PCA")
             continue
         df = pyal.dim_reduce(df, PCA(pca_dims), area + "_rates", area + "_pca")
 

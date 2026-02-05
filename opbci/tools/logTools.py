@@ -3,6 +3,7 @@
 from . import fileTools
 from .. import params
 
+import warnings
 import ast
 from pathlib import Path
 
@@ -59,8 +60,8 @@ def load_bci_log_file(log_path: str | Path) -> pd.DataFrame:
                     # Append parsed data
                     data.append([timestamp, log_level, message, log_path.name])
                 except (IndexError, ValueError) as e:
-                    print(f"Skipping line due to error: {e}")
-                    print(f"Line: {combined_line}")
+                    warnings.warn(f"Skipping line due to error: {e}")
+                    warnings.warn(f"Line: {combined_line}")
                 combined_line = ""
             combined_line = line.strip()
         else:
@@ -82,8 +83,8 @@ def load_bci_log_file(log_path: str | Path) -> pd.DataFrame:
             # Append parsed data
             data.append([timestamp, log_level, message, log_path.name])
         except (IndexError, ValueError) as e:
-            print(f"Skipping line due to error: {e}")
-            print(f"Line: {combined_line}")
+            warnings.warn(f"Skipping line due to error: {e}")
+            warnings.warn(f"Line: {combined_line}")
 
     # Create the DataFrame
     df = pd.DataFrame(data, columns=["timestamp", "loglevel", "message", "file"])
@@ -148,7 +149,7 @@ def set_time_zero(log_data: pd.DataFrame) -> pd.DataFrame:
     # Find the line containing "start fetch cycle"
     time_zero_line = log_data[log_data['message'].str.contains("start fetch cycle", case=False)]
     if time_zero_line.empty:
-        print("No line containing 'start fetch cycle' found")
+        warnings.warn("No line containing 'start fetch cycle' found")
         return log_data
     # Get the timestamp of the line containing "start fetch cycle" and subtract it from all timestamps
     time_zero = time_zero_line['timestamp'].values[0]

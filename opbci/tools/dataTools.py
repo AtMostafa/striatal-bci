@@ -1,6 +1,8 @@
+
 import pickle
 from pathlib import Path
 import datetime
+import warnings
 import numpy as np
 import pandas as pd
 import pyaldata as pyal
@@ -193,7 +195,7 @@ class bci_session:
             if len(self.raw_paths["bin"]) > 1:  # data file exists
                 first_rising_edge, _ = read_npx.sync_ch_rising_edge_idx(self.raw_paths['bin'][1])
             else:
-                print("\nLOGS ARE NOT SYNCED WITH EPHYS \n")
+                warnings.warn("LOGS ARE NOT SYNCED WITH EPHYS")
                 return
 
         self.df['timestamp'] = self.df['timestamp'] - (first_rising_edge / ephys_fs)
