@@ -3,11 +3,12 @@ import warnings
 import numpy as np
 import pyaldata as pyal
 import matplotlib.pyplot as plt
+import pandas as pd
 from sklearn.decomposition import PCA
 from . import utilityTools, pyalTools
 
 
-def frbci_preprocess(session, pca_dims = 10):
+def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
     "adds useful fields to dataframe for bci analysis, including session-long PCA on cp and mop rates"
     df0 = pyalTools.preprocess_general(session.pyal)
     # df0 = pyal.combine_time_bins(df0, int(defs.BIN_SIZE / df0['bin_size'][0]))
