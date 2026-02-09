@@ -1,329 +1,244 @@
-import json
-import os
-import re
+import ast
+import shutil
+from pathlib import Path
+
+import pandas as pd
+
 from .. import params
 
+
 class profile:
-    # Fields that are not part of the session data (e.g. __session_fields__)
-    
-    RESERVED_PREFIX = "__"
-    
-    def __init__(self, 
-                 profile_path: str = params.profilePath, 
-                 data_path: str = params.root,
-                 rds_path: str = params.rds):
+    def __init__(
+        self,
+        profile_path: str | Path = params.profilePath,
+        data_path: str | Path = params.root,
+        rds_path: str | Path = params.rds,
+    ):
         """
-        Initialise the profile object, load the JSON file and paths.
+        Initialise the profile object, load the Excel profile file and paths.
 
         Parameters
         ----------
-        profile_path : str
-            Path to the profile JSON file.
-        data_path : str
+        profile_path : str or Path
+            Path to the profile Excel file (.xlsx).
+        data_path : str or Path
             Local root directory where session folders are stored.
-        rds_path : str
+        rds_path : str or Path
             Remote/root directory (e.g. RDS mount) where session folders are stored.
         """
-        self.profile_path = profile_path
-        self.data_path = data_path
-        self.rds_path = rds_path
-        self.file = self.load_profile()       
-        self.session_fields = self.file.get("__session_fields__") # defines which keys each session should have and their defaults
-     
+        self.profile_path = Path(profile_path)
+        self.data_path = Path(data_path)
+        self.rds_path = Path(rds_path)
+        self.rds_profile_path = self.rds_path / "raw" / self.profile_path.name
+        self.download_profile_from_rds()
+        self.file = self.load_profile()
+
     # ---------------------
     # LOAD / SAVE PROFILE
     # ---------------------
-       
+    def download_profile_from_rds(self) -> None:
+        """
+        Download the profile Excel file from the RDS path to the local profile path.
+
+        Overwrites the file if it already exists locally. If RDS is not available
+        or the file doesn't exist there, silently skips the download.
+
+        This is useful for syncing profiles from a remote server but doesn't fail
+        if running locally without RDS mounted.
+        """
+
+        # Check if the file exists in RDS - if not, skip download (may be running locally)
+        if not self.rds_profile_path.exists():
+            return
+
+        # Copy the file from RDS to local path, overwriting if it exists
+        shutil.copy2(self.rds_profile_path, self.profile_path)
+
     def load_profile(self) -> dict:
         """
-        Load the JSON profile from disk.
+        Load the profile from an Excel workbook.
+
+        Returns
+        -------
+        dict
+            Profile dictionary with animal IDs as keys, each containing
+            a "sessions" list of session data.
         """
-        if os.path.exists(self.profile_path):
-            with open(self.profile_path, 'r') as f:
-                return json.load(f)
-        else:
-            raise FileNotFoundError(f"JSON file not found: {self.profile_path}")
-          
-            
-    def save_data(self):
+        if not self.profile_path.exists():
+            raise FileNotFoundError(f"Profile file not found: {self.profile_path}")
+
+        # Load the Excel file to get sheet names (animal IDs)
+        excel_file = pd.ExcelFile(self.profile_path)
+        animal_ids = excel_file.sheet_names
+
+        profile_dict = {}
+
+        # Process each sheet (each animal)
+        for animal_id in animal_ids:
+            df = pd.read_excel(self.profile_path, sheet_name=animal_id)
+            sessions = []
+
+            # Convert each row to a session dict
+            for _, row in df.iterrows():
+                session = {}
+                for col in df.columns:
+                    val = row[col]
+
+                    # Check for NaN/None more carefully to handle list values
+                    try:
+                        is_nan = pd.isna(val)
+                    except (ValueError, TypeError):
+                        is_nan = False
+
+                    if is_nan:
+                        continue
+
+                    # Parse hold_duration string representation as a list
+                    if col == "hold_duration" and isinstance(val, str):
+                        try:
+                            val = ast.literal_eval(val)
+                        except (ValueError, SyntaxError):
+                            val = [val]
+
+                    # Validate data type is of allowed types
+                    self._validate_data_type(val, col, animal_id)
+
+                    session[col] = val
+
+                sessions.append(session)
+
+            profile_dict[animal_id] = {"sessions": sessions}
+
+        return profile_dict
+
+    def _validate_data_type(self, val, col: str, animal_id: str) -> None:
         """
-        Write the current in-memory profile back to disk.
+        Validate that a value is of an allowed type.
+        
+        Allowed types are: bool, str, int, float, or a list of these types.
+        
+        Parameters
+        ----------
+        val
+            The value to validate.
+        col : str
+            The column name (for error reporting).
+        animal_id : str
+            The animal ID (for error reporting).
+        
+        Raises
+        ------
+        TypeError
+            If the value is not of an allowed type.
         """
-        with open(self.profile_path, 'w') as f:
-            json.dump(self.file, f, indent=4)       
-    
-    
+        allowed_primitive_types = (bool, str, int, float)
+        
+        # Check if value is a primitive type
+        if isinstance(val, allowed_primitive_types):
+            return
+        
+        # Check if value is a list of allowed types
+        if isinstance(val, list):
+            for item in val:
+                if not isinstance(item, allowed_primitive_types):
+                    raise TypeError(
+                        f"Invalid type in list for animal '{animal_id}', column '{col}': "
+                        f"expected bool, str, int, float, or list of these, got {type(item).__name__}"
+                    )
+            return
+        
+        # If we get here, the type is not allowed
+        raise TypeError(
+            f"Invalid type for animal '{animal_id}', column '{col}': "
+            f"expected bool, str, int, float, or list of these, got {type(val).__name__}"
+        )
+
     def _iter_animals(self):
         """
-        Iterate over animals defined in the JSON, skipping reserved entries
-        (i.e. keys starting with '__').
+        Iterate over animals defined in the profile.
 
         Yields
         ------
         tuple
-            (animal_id, animal_data) for each non-reserved entry.
+            (animal_id, animal_data) for each animal entry.
         """
         for k, v in self.file.items():
-            if k.startswith(self.RESERVED_PREFIX):
-                continue
             yield k, v
-                
-    
-    # ---------------------
-    # SESSION CHECKS
-    # ---------------------
-    
-    def check_session_format(self, session_name: str) -> None:
-        """
-        Validate that a session name follows the expected pattern: MXXX_YYYY_MM_DD_HH_MM.
-        """
-        if not re.match(r"^M\d{3}_\d{4}_\d{2}_\d{2}_\d{2}_\d{2}$", session_name):
-            raise ValueError(f"Invalid format: {session_name}. Expected MXXX_YYYY_MM_DD_HH_MM")
-    
-    
-    def check_session_duplicates(self, session_name: str) -> None:
-        """
-        Check whether a session with the same name is already registered.
-        """
-        for animal, animal_data in self._iter_animals():
-            for session in animal_data.get("sessions", []):
-                if session.get("session_name") == session_name:
-                    raise ValueError(f"Session '{session_name}' already in the profile for animal '{animal}'.")
-        
-        
-    def check_session_exists_local(self, session_name: str) -> bool:
-        """
-        Check whether the session directory exists in the local data path.
-        
-        Returns
-        -------
-        bool
-            True if found locally, False otherwise.
-        """
-        animal_id = session_name.split("_")[0]
-        session_path = os.path.join(self.data_path, "raw", animal_id, session_name)
-        return os.path.isdir(session_path)
-    
-    
-    def check_session_exists_remote(self, session_name: str) -> bool:
-        """
-        Check whether the session directory exists in the remote/RDS path.
 
-        Returns
-        -------
-        bool
-            True if found remotely, False otherwise.
-        """
-        animal_id = session_name.split("_")[0]
-        session_path = os.path.join(self.rds_path, "raw", animal_id, session_name)
-        return os.path.isdir(session_path)
-    
-       
-
-    # ---------------------
-    # EDIT PROFILE
-    # ---------------------
-
-    def add_session(self, session_name: str, **overrides):
-        """
-        Add a new session to the profile under the corresponding animal.
-
-        Steps
-        -----
-        1. Extract animal ID from the session name (prefix before first '_').
-        2. Validate format and check for duplicates.
-        3. Warn if the session is missing locally.
-        4. Refuse to add if the session does not exist remotely.
-        5. Create animal entry if missing.
-        6. Create session entry using default session fields, overridden as needed.
-        7. Save to disk.
-
-        Parameters
-        ----------
-        session_name : str
-            Name of the session to add.
-        **overrides
-            Field=value pairs to match, e.g. hold_duration=200
-            Field values to override the defaults for this session. 
-            If the field does not exists in (`__session_fields__`), it ignores it
-        """
-
-        animal_id = session_name.split("_")[0]
-        
-        # Session checks
-        self.check_session_format(session_name)
-        self.check_session_duplicates(session_name)
-
-        if not self.check_session_exists_local(session_name):
-            print(f"WARNING: Session '{session_name}' does not exist in the local data directory")
-        
-        if not self.check_session_exists_remote(session_name):
-            raise ValueError(f"Session {session_name} does not exist in rds. Cannot add to profile")
-
-        # Creat a new animal entry if it doesn't exist
-        if animal_id not in self.file:
-            self.file[animal_id] = {"sessions": []}
-
-        # Merge defaults with overrides
-        session = {"session_name": session_name}
-        for k, default in self.session_fields.items():
-            value = overrides.get(k, default() if callable(default) else default)
-            session[k] = value
-
-        # Always stamp the owning animal ID
-        session["animal"] = animal_id
-
-        self.file[animal_id]["sessions"].append(session)
-        self.save_data()
-        print(f"Succesfully added session '{session_name}' to animal {animal_id} in the profile")
-        print(session)
-           
-           
-    def remove_session(self, session_name: str):
-        """
-        Remove a session from the profile, identified by its name.
-        """
-        animal_id = session_name.split("_")[0]
-        if animal_id not in self.file:
-            raise ValueError(f"Animal '{animal_id}' not found in the JSON file.")
-        
-        sessions = self.file[animal_id].get("sessions", [])
-        for i, session in enumerate(sessions):
-            if session.get("session_name") == session_name:
-                del sessions[i]
-                self.save_data()
-                print(f"Succesfully removed session '{session_name}' for animal '{animal_id}'.")
-                return
-        raise ValueError(f"Session '{session_name}' not found for animal '{animal_id}'.")
-    
-    
-    def add_session_field(self, field_name: str, default_value = None):
-        """
-        Add a new field to the session schema (`__session_fields__`) and
-        propagate it to all existing sessions.
-
-        Parameters
-        ----------
-        field_name : str
-            Name of the new field to add.
-        default_value : Any, optional
-            Default value to assign to the new field in all existing sessions.
-        """
-        # Add new field to __session_fields__
-        if field_name not in self.file["__session_fields__"]:
-            self.file["__session_fields__"][field_name] = default_value
-            print(f"Added '{field_name}' with default value '{default_value}' to (__session_fields__).")
-        else:
-            self.file["__session_fields__"][field_name] = default_value
-            print(f"Field '{field_name}' already exists in (__session_fields__); chaning default value '{default_value}'.")
-                    
-        # Add new field to all existing sessions
-        for _, animal_data in self._iter_animals():
-            sessions = animal_data.get("sessions", [])
-            for session in sessions:
-                if field_name not in session:
-                    session[field_name] = default_value
-                else:
-                    print(f"Field '{field_name}' already exists in sesion {session['session_name']} with value {session[field_name]}. Ignoring session.")
-
-        self.save_data()
-        print(f"Added field '{field_name}' with default value '{default_value}' to all sessions.")
-
-
-    def remove_session_field(self, field_name: str):
-        """
-        Remove a field from the global session schema (__session_fields__) and from every existing session entry.
-        """
-        
-        # Check it the fields exists in the schema
-        session_fields = self.file.get("__session_fields__", {})
-        if field_name not in session_fields:
-            raise ValueError(f"Field '{field_name}' not found in __session_fields__.")
-        # Remove from schema
-        del session_fields[field_name]
-        # Remove from all sessions for all animals
-        for _, animal_data in self._iter_animals():
-            for session in animal_data.get("sessions", []):
-                if field_name in session:
-                    del session[field_name]
-                    
-        self.save_data()
-        print(f"Removed field '{field_name}' from __session_fields__ and all sessions.")
-        
-   
-    def update_session_field(self, session_name: str, field_name: str, new_value):
-        """
-        Find a session by its session_name and update one field.
-
-        Parameters
-        ----------
-        session_name : str
-            Full session name, e.g. "M001_2025_01_01_10_00".
-        field_name : str
-            Name of the field to update.
-        new_value : Any
-            New value to assign.
-        """
-        found = False
-
-        for _, animal_data in self._iter_animals():
-            for session in animal_data.get("sessions", []):
-                if session.get("session_name") == session_name:
-                    session[field_name] = new_value
-                    found = True
-                    break
-            if found:
-                break
-
-        if not found:
-            raise ValueError(f"Session '{session_name}' not found in the profile.")
-
-        self.save_data()
-        print(f"Updated '{field_name}' for session '{session_name}' to '{new_value}'.")    
-            
     # ---------------------
     # GET INFO FROM PROFILE
     # ---------------------
-    
+
     def get_animals(self) -> list:
         """
-        Return a list of all animal IDs (i.e. top-level non-reserved keys).
+        Return a list of all animal IDs.
         """
         return [animal_id for animal_id, _ in self._iter_animals()]
 
-
-    def get_all_sessions(self) -> list:
+    def get_columns(self, animal_name: str | None = None) -> list:
         """
-        Return all session_name values across the entire profile.
-        """
-        all_sessions = []
-        for animal_id, _ in self._iter_animals():
-            all_sessions.extend(self.get_session_names(animal_id))
-        return all_sessions
+        Return a list of all unique column names across the profile.
 
+        Parameters
+        ----------
+        animal_name : str, optional
+            If provided, returns columns only for that specific animal.
+            If None (default), returns columns across all animals.
 
-    def print_session(self, session_name: str, do_print = True) -> str:
+        Returns
+        -------
+        list
+            Sorted list of all unique column names found.
+
+        Raises
+        ------
+        ValueError
+            If the specified animal_name is not found in the profile.
         """
-        Print all fields for a session entry by its session_name.
+        all_columns = set()
+
+        if animal_name is not None:
+            # Get columns only for the specified animal
+            if animal_name in self.file:
+                animal_data = self.file[animal_name]
+                for session in animal_data.get("sessions", []):
+                    all_columns.update(session.keys())
+            else:
+                raise ValueError(f"Animal '{animal_name}' not found in profile.")
+        else:
+            # Get columns from all animals
+            for animal_id, animal_data in self._iter_animals():
+                for session in animal_data.get("sessions", []):
+                    all_columns.update(session.keys())
+
+        return sorted(all_columns)
+
+    def get_session(self, session_name: str) -> dict:
+        """
+        Get session data by session_name.
 
         Parameters
         ----------
         session_name : str
             Full session name, e.g. "M001_2025_01_01_10_00".
+
+        Returns
+        -------
+        dict
+            Session dictionary with all fields and values.
+
+        Raises
+        ------
+        ValueError
+            If the session is not found in the profile.
         """
-        out = ''
         for _, animal_data in self._iter_animals():
             for session in animal_data.get("sessions", []):
                 if session.get("session_name") == session_name:
-                    for key, value in session.items():
-                        if do_print:
-                            print(f"{key}: {value}")
-                        out += f"{key}: {value}\n"
-                    return out
+                    return session
 
         raise ValueError(f"Session '{session_name}' not found in the profile.")
-    
-    
+
     def get_filt_sessions(self, **filters) -> list:
         """
         Return session_name values for all sessions that match ALL given field filters.
@@ -346,8 +261,7 @@ class profile:
                     filt_sessions.append(session["session_name"])
 
         return filt_sessions
-    
-    
+
     def get_unique_values(self, field_name: str) -> list:
         """
         Collect all unique values for a given session field across all animals.
@@ -364,17 +278,12 @@ class profile:
             Sessions that do not have the field are ignored.
         """
         values = set()
-        converted = False
-
         for _, animal_data in self._iter_animals():
             for session in animal_data.get("sessions", []):
                 if field_name in session:
                     val = session[field_name]
                     if isinstance(val, list):
-                        converted = True
                         val = tuple(val)
                     values.add(val)
-                    
-        if converted:
-            print("WARNING: Lists are shown as tuple")
         return sorted(values)
+

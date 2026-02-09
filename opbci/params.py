@@ -12,8 +12,7 @@ repoPath = get_repo_root()
 root = pathlib.Path(r"C:\data") if platform.system() == 'Windows' else pathlib.Path('/data')
 rds = pathlib.Path(r"X:\live") if platform.system() == 'Windows' else pathlib.Path('/rds')
 figPath = repoPath / 'opbci' / 'pdfs'
-profilePath = repoPath / 'opbci' / 'config' / 'profile.json'
-mplstylePath = repoPath / 'opbci' / 'config' / 'mostyle.mplstyle'
+profilePath = repoPath / 'opbci' / 'config' / 'opbci-profile.xlsx'
 
 LargeFig = (7,8)
 MedFig = (4.3,4.3)
