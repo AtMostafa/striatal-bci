@@ -247,14 +247,18 @@ class profile:
         ----------
         **filters
             Field=value pairs to match, e.g.
-            get_filt_sessions(hold_duration=200, has_catch=True)
+            get_filt_sessions(hold_duration=[200], has_catch=True)
         """
         filt_sessions = []
-        for _, animal_data in self._iter_animals():
+        for animal_id, animal_data in self._iter_animals():
             for session in animal_data.get("sessions", []):
                 is_match = True
                 for key, val in filters.items():
-                    if session.get(key) != val:
+                    if key == 'animal':
+                        if animal_id != val:
+                            is_match = False
+                            break
+                    elif session.get(key) != val:
                         is_match = False
                         break
                 if is_match:
