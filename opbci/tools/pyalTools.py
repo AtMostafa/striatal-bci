@@ -191,7 +191,7 @@ def preprocess_general(df, min_len_trial=2, remove_mua=False, remove_low_firing_
     df = df.drop(df[df['trial_length'] < min_len_trial].index).reset_index(drop=True)  
     
     # Remove last trial if sensor and ephys data are missmatched
-    if df['values_MotSen1_X'][0].shape[0] == df[neural_fields[0]][0].shape[0]:
+    if df['values_MotSen1_X'][len(df)-1].shape[0] != df[neural_fields[0]][len(df)-1].shape[0]:
         df = df.iloc[:-1]
         warnings.warn("Removed last trial due to inconsistent time length")
     
