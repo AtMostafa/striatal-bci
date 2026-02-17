@@ -68,8 +68,8 @@ class profile:
             raise FileNotFoundError(f"Profile file not found: {self.profile_path}")
 
         # Load the Excel file to get sheet names (animal IDs)
-        excel_file = pd.ExcelFile(self.profile_path)
-        animal_ids = excel_file.sheet_names
+        with pd.ExcelFile(self.profile_path) as excel_file:
+            animal_ids = excel_file.sheet_names
 
         profile_dict = {}
 
