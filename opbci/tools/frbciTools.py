@@ -43,6 +43,15 @@ def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
 ################################################################################################
 
 
+def has_constant_bci_channels (session):
+    """Check if the BCI channels are the same throughout the session. 
+    If not, the session will need to be trimmed and remapped to account for the change in BCI channels.
+    """
+    ch_list, ch_list_time = session.get_log_data('BCI_ch_list')
+    same_bci_ch = np.all([x == ch_list[0] for x in ch_list])  # True/False
+    return same_bci_ch
+
+
 def get_bci_channels(session, df):
     """Return BCI channels and BCI neurons.
     Also return session and pyaldata objects, in case the bci channels changed mid-session.
