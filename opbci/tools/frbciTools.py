@@ -5,7 +5,7 @@ import pyaldata as pyal
 import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.decomposition import PCA
-from . import utilityTools, pyalTools
+from . import utilityTools, pyalTools, dataTools
 
 
 def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
@@ -43,11 +43,16 @@ def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
 ################################################################################################
 
 
-def has_constant_bci_channels (session):
+def has_constant_bci_channels (session) -> bool:
     """Check if the BCI channels are the same throughout the session. 
     If not, the session will need to be trimmed and remapped to account for the change in BCI channels.
     """
-    ch_list, ch_list_time = session.get_log_data('BCI_ch_list')
+    if isinstance(session, str):
+        session = dataTools.bci_session(session)
+    try:
+        ch_list, _ = session.get_log_data('BCI_ch_list')
+    except ValueError:
+        return True # If the field is not found, assume bci channels are constant
     same_bci_ch = np.all([x == ch_list[0] for x in ch_list])  # True/False
     return same_bci_ch
 
