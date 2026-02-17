@@ -12,7 +12,9 @@ def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
     "adds useful fields to dataframe for bci analysis, including session-long PCA on cp and mop rates"
     df0 = pyalTools.preprocess_general(session.pyal)
     # df0 = pyal.combine_time_bins(df0, int(defs.BIN_SIZE / df0['bin_size'][0]))
-
+    
+    df0 = correct_changing_bci_channels(session, df0)
+    
     df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "cp_rates", "cp_pca")
     df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "mop_rates", "mop_pca")
     df0 = pyal.select_trials(df0, f"trial_length > {1 / df0["bin_size"][0]}")
@@ -43,18 +45,24 @@ def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
 ################################################################################################
 
 
-def has_constant_bci_channels (session) -> bool:
-    """Check if the BCI channels are the same throughout the session. 
-    If not, the session will need to be trimmed and remapped to account for the change in BCI channels.
+def correct_changing_bci_channels(session, df) -> pd.DataFrame:
+    """correct for whether BCI channels are the same throughout the session. 
+    if the BCI channels HAVE changed, all data before the last change is removed.
     """
     if isinstance(session, str):
         session = dataTools.bci_session(session)
     try:
-        ch_list, _ = session.get_log_data('BCI_ch_list')
+        ch_list, ch_list_t = session.get_log_data('BCI_ch_list')
     except ValueError:
-        return True # If the field is not found, assume bci channels are constant
-    same_bci_ch = np.all([x == ch_list[0] for x in ch_list])  # True/False
-    return same_bci_ch
+        same_bci_ch = True # Assume bci channels are the same if log data not found
+    else:
+        same_bci_ch = np.all([x == ch_list[0] for x in ch_list])  # True/False
+    
+    if not same_bci_ch:
+        warnings.warn("BCI CHANNELS CHANGED DURING SESSION! TRIMMING DATA TO LAST CHANGE.")
+        time_of_change = ch_list_t[-1]
+        df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
+    return df
 
 
 def get_bci_channels(session, df):
