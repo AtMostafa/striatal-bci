@@ -11,6 +11,10 @@ uv venv
 ```bash
 source .venv/Scripts/activate
 ```
+or in Linux:
+```bash
+source .venv/bin/activate
+```
 
 3) Install the project and dependencies:
 ```bash
