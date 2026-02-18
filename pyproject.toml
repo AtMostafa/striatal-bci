@@ -20,6 +20,7 @@ requires-python = ">=3.13"
 #     "tqdm",
 #     "openpyxl",
 #     "marimo",
+#     "marimo[lsp]>=0.19.11"
 #     "ipympl",
 #     "ipywidgets",
 #     "opencv-python",
