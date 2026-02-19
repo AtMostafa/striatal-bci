@@ -104,7 +104,7 @@ def _(PCA, df_, frbciTools, np, params, pd, pyal, session):
         # Randomly select starting point
         start_idx = params.rng.integers(0, trial_length - win_size)
         end_idx = start_idx + win_size
-    
+
         # Create windowed trial
         trial_copy = trial.copy()
         trial_copy[pca_signal] = trial[pca_signal][start_idx:end_idx]
@@ -133,13 +133,13 @@ def _(
     fig, axs = plt.subplots(2, 1, figsize=(14, 6), sharex=True, sharey=True)
 
     # Plot PCA components from random trials
-    im0 = axs[0].imshow(pca_model_random.components_, aspect='auto', cmap='RdBu_r')
+    im0 = axs[0].imshow(pca_model_random.components_[:5,:], aspect='auto', cmap='RdBu_r')
     axs[0].set_title('PCA Components (Random Trials)')
     axs[0].set_ylabel('PC Index')
     plt.colorbar(im0, ax=axs[0])
 
     # Plot PCA components from cursor match window
-    im1 = axs[1].imshow(pca_model_cm.components_, aspect='auto', cmap='RdBu_r')
+    im1 = axs[1].imshow(pca_model_cm.components_[:5,:], aspect='auto', cmap='RdBu_r')
     axs[1].set_title('PCA Components (Cursor Match Window)')
     axs[1].set_xlabel('Neuron #')
     axs[1].set_ylabel('PC Index')
@@ -157,6 +157,20 @@ def _(
     fig.suptitle(f'PCA Component Loadings Comparison - {pca_signal}\n{session.session}')
     plt.tight_layout()
     plt.show()
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    #### Now let's compare the two PCA models (cursor match vs random epochs)
+    """)
+    return
+
+
+@app.cell
+def _(df_):
+    df_.head(3)
     return
 
 
