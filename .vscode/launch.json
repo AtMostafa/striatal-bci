@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "python",
+      "request": "launch",
+      "name": "marimo Debug: script mode",
+      "program": "${file}",
+      "debugOptions": [
+          "--ignore", "*/site-packages/marimo/*"
+      ],
+      "env": {
+        "PYDEVD_WARN_SLOW_RESOLVE_TIMEOUT": "10"
+      }
+    },
+  ]
+}
