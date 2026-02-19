@@ -19,8 +19,7 @@ requires-python = ">=3.13"
 #     "scikit-learn",
 #     "tqdm",
 #     "openpyxl",
-#     "marimo",
-#     "marimo[lsp]>=0.19.11"
+#     "marimo[lsp]",
 #     "ipympl",
 #     "ipywidgets",
 #     "opencv-python",
