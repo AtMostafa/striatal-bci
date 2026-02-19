@@ -4,5 +4,8 @@
         "jsdelivr.com",
         "unpkg.com"
     ],
-    "cSpell.enabled": false
+    "cSpell.enabled": false,
+    "[python]": {
+        "editor.semanticHighlighting.enabled": false
+    }
 }
