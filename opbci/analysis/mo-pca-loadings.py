@@ -36,7 +36,19 @@ def _():
     from opbci import params, similarity, fileTools, utilityTools, dataTools, pyalTools, spike, behavTools, defs, frbciTools, profileTools
 
     warnings.filterwarnings("ignore")
-    return PCA, dataTools, frbciTools, mo, np, params, pd, plt, pyal, warnings
+    return (
+        PCA,
+        dataTools,
+        frbciTools,
+        linalg,
+        mo,
+        np,
+        params,
+        pd,
+        plt,
+        pyal,
+        warnings,
+    )
 
 
 @app.cell
@@ -169,8 +181,66 @@ def _(mo):
 
 
 @app.cell
-def _(df_):
-    df_.head(3)
+def _(
+    linalg,
+    np,
+    params,
+    pca_model_cm,
+    pca_model_random,
+    pca_signal,
+    plt,
+    session,
+):
+    # Get the loadings (transpose to get column vectors representing each PC)
+    loadings_cm = pca_model_cm.components_.T
+    loadings_random = pca_model_random.components_.T
+
+    # Calculate principal angles between the two subspaces
+    principal_angles = linalg.subspace_angles(loadings_cm, loadings_random)
+    principal_angles_deg = np.rad2deg(principal_angles)
+
+    # Generate null distribution: principal angles between random manifolds
+    n_permutations = params.n_iter
+
+    n_features = loadings_cm.shape[0]
+    n_components = loadings_cm.shape[1]
+    random_angles = []
+
+    for _ in range(n_permutations):
+        # Generate two random orthonormal bases
+        random_basis1, _ = np.linalg.qr(params.rng.standard_normal((n_features, n_components)))
+        random_basis2, _ = np.linalg.qr(params.rng.standard_normal((n_features, n_components)))
+    
+        # Calculate principal angles between random subspaces
+        angles = linalg.subspace_angles(random_basis1, random_basis2)
+        random_angles.append(np.rad2deg(angles))
+
+    random_angles = np.array(random_angles)
+
+    # Plot the results
+    fig_angles, ax_angles = plt.subplots(1, 1)
+
+    # Principal angles comparison
+    ax_angles.plot(range(1, n_components + 1), principal_angles_deg, 'o-', 
+                linewidth=2, markersize=8, label='Cursor Match vs Random Epochs')
+    ax_angles.plot(range(1, n_components + 1), np.mean(random_angles, axis=0), 'o-', 
+                linewidth=2, markersize=8, label='Random Manifolds')
+    ax_angles.fill_between(
+        range(1, n_components + 1), 
+        np.percentile(random_angles, 5, axis=0),
+        np.percentile(random_angles, 95, axis=0),
+        alpha=0.3, 
+        color=params.colors.color_cycle[0])
+    ax_angles.set_xlabel('Principal Angle Index')
+    ax_angles.set_ylabel('Angle (degrees)')
+    ax_angles.set_title('Principal Angles Between PCA Subspaces')
+    ax_angles.legend()
+    ax_angles.grid(True, alpha=0.3)
+    ax_angles.set_xticks(range(1, n_components + 1))
+
+    fig_angles.suptitle(f'Principal Angle Analysis - {pca_signal}\n{session.session}', fontsize=14)
+    plt.tight_layout()
+    plt.show()
     return
 
 
