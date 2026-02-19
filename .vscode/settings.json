@@ -7,5 +7,6 @@
     "cSpell.enabled": false,
     "[python]": {
         "editor.semanticHighlighting.enabled": false
-    }
+    },
+    "python.defaultInterpreterPath": ""
 }
