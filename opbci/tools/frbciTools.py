@@ -155,6 +155,10 @@ def change_bci_channels(session, df):
             # Eliminate time before change in bci channels
             time_of_change = 35*60 #35 minutes
             df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
+            # Reset time inidces
+            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
+            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
+            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
             # New bci channels
             bci_chs = np.arange(185, 190)
             session.chmap['BCI'] = bci_chs
@@ -165,6 +169,10 @@ def change_bci_channels(session, df):
             # Eliminate time before change in bci channels
             time_of_change = 10*60 #10 minutes
             df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
+            # Reset time inidces
+            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
+            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
+            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
             # New bci channels
             bci_chs = np.arange(182, 187)
             session.chmap['BCI'] = bci_chs
@@ -175,6 +183,10 @@ def change_bci_channels(session, df):
             # Eliminate time before change in bci channels
             time_of_change = 10*60 #10 minutes
             df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
+            # Reset time inidces
+            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
+            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
+            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
             # New bci channels
             bci_chs = np.arange(179, 184)
             session.chmap['BCI'] = bci_chs
@@ -185,6 +197,10 @@ def change_bci_channels(session, df):
             # Eliminate time before change in bci channels
             time_of_change = 10*60 #10 minutes
             df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
+            # Reset time inidces
+            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
+            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
+            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
             # New bci channels
             bci_chs = np.arange(276, 281)
             session.chmap['BCI'] = bci_chs
@@ -195,6 +211,10 @@ def change_bci_channels(session, df):
             # Eliminate time before change in bci channels
             time_of_change = 10*60 #10 minutes
             df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
+            # Reset time inidces
+            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
+            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
+            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
             # New bci channels
             bci_chs = np.arange(185, 190)
             session.chmap['BCI'] = bci_chs
