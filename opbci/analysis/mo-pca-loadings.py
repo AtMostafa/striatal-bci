@@ -1,0 +1,164 @@
+import marimo
+
+__generated_with = "0.19.11"
+app = marimo.App()
+
+
+@app.cell
+def _():
+    import warnings
+    from pprint import pprint
+    from importlib import reload
+
+    import PyPDF2 as ppdf
+    import numpy as np
+    import pandas as pd
+    from sklearn.decomposition import PCA
+    import scipy
+    from scipy.ndimage import gaussian_filter1d
+    from scipy import signal
+    import scipy.linalg as linalg
+    from sklearn.model_selection import KFold
+    from scipy.stats import wilcoxon, linregress
+    from IPython.display import clear_output
+
+    import matplotlib.pyplot as plt
+    from mpl_toolkits.mplot3d import Axes3D
+
+    from pathlib import Path
+
+    import marimo as mo
+    import pyaldata as pyal
+
+    import opbci
+
+    reload(opbci)
+    from opbci import params, similarity, fileTools, utilityTools, dataTools, pyalTools, spike, behavTools, defs, frbciTools, profileTools
+
+    warnings.filterwarnings("ignore")
+    return PCA, dataTools, frbciTools, mo, np, params, pd, plt, pyal, warnings
+
+
+@app.cell
+def _(dataTools, frbciTools, warnings):
+    warnings.filterwarnings("ignore")
+
+    session = dataTools.bci_session('M079_2025_09_30_11_30')    #good str bci
+    # session = dataTools.bci_session('M084_2025_10_22_10_00')    #str bci: bigger str modulation
+    # session = dataTools.bci_session('M098_2026_01_17_10_30')    # good m1 bci
+    df_ = frbciTools.frbci_preprocess(session)
+    return df_, session
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ### Check PCA loading in random trials vs around cursor matches
+    """)
+    return
+
+
+@app.cell
+def _(PCA, df_, frbciTools, np, params, pd, pyal, session):
+    plot_win = (0.5, 0.1)
+
+    # Define BCI area and signal first
+    bci_area = frbciTools.get_bci_area(df_, session.chmap['BCI'])
+    pca_signal = 'dls_rates' if 'cp' in bci_area.lower() else 'mop_rates'
+
+    # Cursor match is at 1s from the start of the window
+    bin_size = df_["bin_size"][0]
+    win_size = int((plot_win[0] + plot_win[1]) / bin_size)
+    # Restrict to time window: 0.5s before to 0.1s after cursor match
+    df_window = pyal.restrict_to_interval(
+        df_, 
+        start_point_name="idx_cursor_match", 
+        rel_start=-int(plot_win[0] / bin_size),
+        rel_end=int(plot_win[1] / bin_size)
+    )
+    pca_model_cm = pyal.fit_dim_reduce_model(df_window, PCA(10, svd_solver='full'), pca_signal)
+    n_trials_window = len(df_window)
+
+    def trial_epoch(trial):
+        " epoch function to return everything in a trial until cursor match"
+        if trial["catch"] is True:
+            good_slice = slice(0, trial['idx_catch_cursor_match'][0])
+        elif len(trial['idx_cursor_match']) > 0:
+            good_slice = slice(0, trial['idx_cursor_match'][0])
+        else:
+            good_slice = slice(0, 0)
+
+        return good_slice
+
+    df_trial = pyal.restrict_to_interval(df_, epoch_fun=trial_epoch)
+    df_trial = df_trial[df_trial[pca_signal].apply(lambda x: x.shape[0]) > win_size]
+
+    random_trial_indices = params.rng.choice(len(df_trial), size=n_trials_window, replace=False)
+    df_sample = df_trial.iloc[random_trial_indices].reset_index(drop=True)
+
+    # Randomly select a window of win_size points in each row
+    df_sample_windowed = []
+    for idx, trial in df_sample.iterrows():
+        trial_length = len(trial[pca_signal])
+
+        # Randomly select starting point
+        start_idx = params.rng.integers(0, trial_length - win_size)
+        end_idx = start_idx + win_size
+    
+        # Create windowed trial
+        trial_copy = trial.copy()
+        trial_copy[pca_signal] = trial[pca_signal][start_idx:end_idx]
+        df_sample_windowed.append(trial_copy)
+
+    df_sample = pd.DataFrame(df_sample_windowed).reset_index(drop=True)
+
+    pca_model_random = pyal.fit_dim_reduce_model(df_sample, PCA(10, svd_solver='full'), pca_signal)
+
+    bci_ch_mask = np.isin(df_[f"{bci_area}_unit_guide"][0][:,0], session.chmap['BCI'])
+    # correcting for DLS channel mismatch
+    bci_ch_mask = bci_ch_mask[-df_[f'{pca_signal}'][0].shape[1]:]
+    return bci_ch_mask, pca_model_cm, pca_model_random, pca_signal
+
+
+@app.cell
+def _(
+    bci_ch_mask,
+    np,
+    pca_model_cm,
+    pca_model_random,
+    pca_signal,
+    plt,
+    session,
+):
+    fig, axs = plt.subplots(2, 1, figsize=(14, 6), sharex=True, sharey=True)
+
+    # Plot PCA components from random trials
+    im0 = axs[0].imshow(pca_model_random.components_, aspect='auto', cmap='RdBu_r')
+    axs[0].set_title('PCA Components (Random Trials)')
+    axs[0].set_ylabel('PC Index')
+    plt.colorbar(im0, ax=axs[0])
+
+    # Plot PCA components from cursor match window
+    im1 = axs[1].imshow(pca_model_cm.components_, aspect='auto', cmap='RdBu_r')
+    axs[1].set_title('PCA Components (Cursor Match Window)')
+    axs[1].set_xlabel('Neuron #')
+    axs[1].set_ylabel('PC Index')
+    plt.colorbar(im1, ax=axs[1])
+
+    # Add vertical lines to indicate BCI channels
+    bci_indices = np.where(bci_ch_mask)[0]
+    if len(bci_indices) > 0:
+        bci_start = bci_indices[0] - 0.5
+        bci_end = bci_indices[-1] + 0.5
+        for ax in axs:
+            ax.axvline(bci_start, linestyle='--', linewidth=2, alpha=0.7)
+            ax.axvline(bci_end, linestyle='--', linewidth=2, alpha=0.7)
+
+    fig.suptitle(f'PCA Component Loadings Comparison - {pca_signal}\n{session.session}')
+    plt.tight_layout()
+    plt.show()
+    return
+
+
+if __name__ == "__main__":
+    app.run()
