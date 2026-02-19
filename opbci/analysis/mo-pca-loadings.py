@@ -69,14 +69,6 @@ def _(mo):
 
 
 @app.cell
-def _(df_sample, df_window):
-    df_sample.head(1), df_window.head(1)
-
-
-    return
-
-
-@app.cell
 def _(PCA, df_, frbciTools, np, params, pd, pyal, session):
     plot_win = (1, 0.1)
 
@@ -95,8 +87,9 @@ def _(PCA, df_, frbciTools, np, params, pd, pyal, session):
         rel_end=int(plot_win[1] / bin_size)
     )
     pca_model_cm = pyal.fit_dim_reduce_model(df_window, PCA(10, svd_solver='full'), pca_signal)
-    n_trials_window = len(df_window)
 
+
+    n_trials_window = len(df_window)
     def trial_epoch(trial):
         " epoch function to return everything in a trial until cursor match"
         if trial["catch"] is True:
@@ -135,14 +128,7 @@ def _(PCA, df_, frbciTools, np, params, pd, pyal, session):
     bci_ch_mask = np.isin(df_[f"{bci_area}_unit_guide"][0][:,0], session.chmap['BCI'])
     # correcting for DLS channel mismatch
     bci_ch_mask = bci_ch_mask[-df_[f'{pca_signal}'][0].shape[1]:]
-    return (
-        bci_ch_mask,
-        df_sample,
-        df_window,
-        pca_model_cm,
-        pca_model_random,
-        pca_signal,
-    )
+    return bci_ch_mask, pca_model_cm, pca_model_random, pca_signal
 
 
 @app.cell
