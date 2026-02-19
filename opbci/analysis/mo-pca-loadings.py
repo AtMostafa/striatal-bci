@@ -27,7 +27,6 @@ def _():
 
     from pathlib import Path
 
-    import marimo as mo
     import pyaldata as pyal
 
     import opbci
@@ -41,7 +40,6 @@ def _():
         dataTools,
         frbciTools,
         linalg,
-        mo,
         np,
         params,
         pd,
@@ -71,8 +69,16 @@ def _(mo):
 
 
 @app.cell
+def _(df_sample, df_window):
+    df_sample.head(1), df_window.head(1)
+
+
+    return
+
+
+@app.cell
 def _(PCA, df_, frbciTools, np, params, pd, pyal, session):
-    plot_win = (0.5, 0.1)
+    plot_win = (1, 0.1)
 
     # Define BCI area and signal first
     bci_area = frbciTools.get_bci_area(df_, session.chmap['BCI'])
@@ -129,7 +135,14 @@ def _(PCA, df_, frbciTools, np, params, pd, pyal, session):
     bci_ch_mask = np.isin(df_[f"{bci_area}_unit_guide"][0][:,0], session.chmap['BCI'])
     # correcting for DLS channel mismatch
     bci_ch_mask = bci_ch_mask[-df_[f'{pca_signal}'][0].shape[1]:]
-    return bci_ch_mask, pca_model_cm, pca_model_random, pca_signal
+    return (
+        bci_ch_mask,
+        df_sample,
+        df_window,
+        pca_model_cm,
+        pca_model_random,
+        pca_signal,
+    )
 
 
 @app.cell
@@ -210,7 +223,7 @@ def _(
         # Generate two random orthonormal bases
         random_basis1, _ = np.linalg.qr(params.rng.standard_normal((n_features, n_components)))
         random_basis2, _ = np.linalg.qr(params.rng.standard_normal((n_features, n_components)))
-    
+
         # Calculate principal angles between random subspaces
         angles = linalg.subspace_angles(random_basis1, random_basis2)
         random_angles.append(np.rad2deg(angles))
@@ -240,6 +253,50 @@ def _(
 
     fig_angles.suptitle(f'Principal Angle Analysis - {pca_signal}\n{session.session}', fontsize=14)
     plt.tight_layout()
+    plt.show()
+    return (n_components,)
+
+
+@app.cell
+def _(
+    n_components,
+    np,
+    pca_model_cm,
+    pca_model_random,
+    pca_signal,
+    plt,
+    session,
+):
+    # Pairwise angles between every pair of eigenvectors
+    v_cm = pca_model_cm.components_
+    v_rnd = pca_model_random.components_
+
+    # Normalize (should already be unit vectors from PCA, but be safe)
+    v_cm = v_cm / np.linalg.norm(v_cm, axis=1, keepdims=True)
+    v_rnd = v_rnd / np.linalg.norm(v_rnd, axis=1, keepdims=True)
+
+    dot_matrix = np.abs(v_cm @ v_rnd.T)                          # (n_components, n_components)
+    dot_matrix = np.clip(dot_matrix, 0, 1)
+    pairwise_angles_deg = np.rad2deg(np.arccos(dot_matrix))       # angle near 0° = aligned
+
+    # Plot
+    labels = [f'PC{i+1}' for i in range(dot_matrix.shape[0])]
+    vmin, vmax = 0, 90
+
+    fig_pw, axs_pw = plt.subplots(1, 1)
+    im_pw = axs_pw.imshow(pairwise_angles_deg, cmap='RdYlGn_r', vmin=vmin, vmax=vmax, aspect='auto')
+    axs_pw.set_title(f'Pairwise Angles (degrees)- {pca_signal} \n{session.session}')
+    axs_pw.set_xlabel('Random Epochs PCs')
+    axs_pw.set_ylabel('Cursor Match PCs')
+    axs_pw.set_xticks(range(n_components)); axs_pw.set_xticklabels(labels)
+    axs_pw.set_yticks(range(n_components)); axs_pw.set_yticklabels(labels)
+    plt.colorbar(im_pw, ax=axs_pw, label='Angle (°)')
+    for i in range(n_components):
+        for j in range(n_components):
+            color = 'white' if pairwise_angles_deg[i, j] < 30 or pairwise_angles_deg[i, j] > 70 else 'black'
+            axs_pw.text(j, i, f'{pairwise_angles_deg[i, j]:.0f}°', ha='center', va='center', color=color)
+
+    axs_pw.grid(False)
     plt.show()
     return
 
