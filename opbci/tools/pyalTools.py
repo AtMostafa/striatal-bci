@@ -369,41 +369,51 @@ def get_rates_full_session(df, spike_field, std=0.05):
     
     return rates    
 
-def restrict_to_interval_inclusive(df, start_point_name, t_before, t_after, extract_field, only_rewarded=True):
+def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_field, only_rewarded=True, overlapping=True):
     '''
     Custom restrict_to_interval function that will include time before/after cursor match found in the other trials.
     For simplicity, it will return the relevant signal already concatenated into a 3D array
     
     Args:
-        df: pyaldata DataFrame with `start_point_name` and the field in `extract_field`.
-        start_point_name (str): Name of the column in df with the start point indices.
+        df: pyaldata DataFrame with `event_name` and the field in `extract_field`.
+        event_name (str): Name of the column in df with the start point indices.
         t_before (float): Time before cursor match in seconds. It has to be negative to be before the event.
         t_after (float): Time after cursor match in seconds.
         extract_field (str): Name of the column in df with the data to extract.
         only_rewarded (bool): If True, only include rewarded trials.
+        overlapping (bool): If False, discard events if there is another event in the interval. If True, keep all events even if they overlap.
         
     Returns:
         np.ndarray: Extracted data of shape (n_trials, n_timepoints, n_neurons).
     '''
     
-    n_before = int(t_before/df.bin_size[0])
-    n_after = int(t_after/df.bin_size[0])
+    n_before, n_after = int(t_before/df.bin_size[0]), int(t_after/df.bin_size[0])
     
-    # Get absolute values for cm with respect to session start
+    # Get absolute values for event with respect to session start
     if only_rewarded:
-        idx_cm = [cm + start for cm, start, reward in zip(df[start_point_name], df["idx_trial_start"], df["reward"]) if (cm.size>0) & (reward==True)]
+        idx_global_event = [df[event_name][trial] + df['idx_trial_start'][trial]
+            for trial in range(len(df)) if df['reward'][trial]]
     else:
-        idx_cm = [cm + start for cm, start in zip(df[start_point_name], df["idx_trial_start"]) if cm.size>0]
-    idx_cm = np.asarray(idx_cm, dtype=int)
+        idx_global_event = [df[event_name][trial] + df['idx_trial_start'][trial]
+            for trial in range(len(df))]    
+    idx_global_event = np.concatenate(idx_global_event)
     
     # Concatenate all data for the extract field
-    extracted_data = get_rates_full_session(df, spike_field=extract_field, std=0.05)
-
+    if extract_field.endswith('_spikes'):
+        extracted_data = get_rates_full_session(df, spike_field=extract_field, std=0.05)
+    else:
+        extracted_data = np.vstack(df[extract_field])
 
     # Check that there is enough data before and after cm
-    idx_good_cm = idx_cm[(idx_cm + n_before >= 0) & (idx_cm + n_after < extracted_data.shape[0])]
+    idx_good = idx_global_event[(idx_global_event + n_before >= 0) & (idx_global_event + n_after < extracted_data.shape[0])]
 
+    if not overlapping:
+        # Discard events if there is another event in the interval
+        keep_idx = np.array([i for i in range(1, len(idx_good) - 1)
+            if (idx_good[i] - idx_good[i-1] > abs(n_before)) and (idx_good[i+1] - idx_good[i] > abs(n_after))])
+        idx_good = idx_good[keep_idx]
+    
     # Get the slices and stack them into an array
-    data = np.stack([extracted_data[i + n_before : i + n_after + 1, :] for i in idx_good_cm], axis=0)
+    data = np.stack([extracted_data[i + n_before : i + n_after + 1, :] for i in idx_good], axis=0)
         
     return data
