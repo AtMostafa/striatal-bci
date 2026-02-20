@@ -10,6 +10,7 @@ def _():
     from pprint import pprint
     from importlib import reload
 
+    from tqdm import tqdm
     import PyPDF2 as ppdf
     import numpy as np
     import pandas as pd
@@ -34,6 +35,7 @@ def _():
     reload(opbci)
     from opbci import params, similarity, fileTools, utilityTools, dataTools, pyalTools, spike, behavTools, defs, frbciTools, profileTools
 
+    profile = profileTools.profile()
     warnings.filterwarnings("ignore")
     return (
         PCA,
@@ -44,6 +46,7 @@ def _():
         params,
         pd,
         plt,
+        profile,
         pyal,
         warnings,
     )
@@ -69,78 +72,75 @@ def _(mo):
 
 
 @app.cell
-def _(PCA, df_, frbciTools, np, params, pd, pyal, session):
-    plot_win = (1, 0.1)
+def _(PCA, dataTools, frbciTools, params, pd, pyal):
+    def fit_cm_vs_random_pca(session: str, plot_win=(1, 0.1), n_components=10):
+        """
+        Fit two PCA models on a session:
+        - pca_cm:  fitted on the cursor-match window
+        - pca_rnd: fitted on randomly sampled trial windows of the same size
 
-    # Define BCI area and signal first
-    bci_area = frbciTools.get_bci_area(df_, session.chmap['BCI'])
-    pca_signal = 'dls_rates' if 'cp' in bci_area.lower() else 'mop_rates'
+        Returns
+        -------
+        pca_cm, pca_rnd, pca_signal
+        """
+        if isinstance(session, str):
+            session = dataTools.bci_session(session)
+    
+        df = frbciTools.frbci_preprocess(session)
+        bci_area = frbciTools.get_bci_area(df, session.chmap['BCI'])
+        pca_signal = 'dls_rates' if 'cp' in bci_area.lower() else 'mop_rates'
 
-    # Cursor match is at 1s from the start of the window
-    bin_size = df_["bin_size"][0]
-    win_size = int((plot_win[0] + plot_win[1]) / bin_size)
-    # Restrict to time window: 0.5s before to 0.1s after cursor match
-    df_window = pyal.restrict_to_interval(
-        df_, 
-        start_point_name="idx_cursor_match", 
-        rel_start=-int(plot_win[0] / bin_size),
-        rel_end=int(plot_win[1] / bin_size)
-    )
-    pca_model_cm = pyal.fit_dim_reduce_model(df_window, PCA(10, svd_solver='full'), pca_signal)
+        bin_size = df["bin_size"][0]
+        win_size = int((plot_win[0] + plot_win[1]) / bin_size)
 
+        # cursor-match window
+        df_window = pyal.restrict_to_interval(
+            df,
+            start_point_name="idx_cursor_match",
+            rel_start=-int(plot_win[0] / bin_size),
+            rel_end=int(plot_win[1] / bin_size),
+        )
+        pca_cm = pyal.fit_dim_reduce_model(df_window, PCA(n_components, svd_solver='full'), pca_signal)
+        n_trials_window = len(df_window)
 
-    n_trials_window = len(df_window)
-    def trial_epoch(trial):
-        " epoch function to return everything in a trial until cursor match"
-        if trial["catch"] is True:
-            good_slice = slice(0, trial['idx_catch_cursor_match'][0])
-        elif len(trial['idx_cursor_match']) > 0:
-            good_slice = slice(0, trial['idx_cursor_match'][0])
-        else:
-            good_slice = slice(0, 0)
+        # trial windows
+        def _epoch(trial):
+            if trial["catch"] is True:
+                return slice(0, trial['idx_catch_cursor_match'][0])
+            elif len(trial['idx_cursor_match']) > 0:
+                return slice(0, trial['idx_cursor_match'][0])
+            return slice(0, 0)
 
-        return good_slice
+        df_trial = pyal.restrict_to_interval(df, epoch_fun=_epoch)
+        df_trial = df_trial[df_trial[pca_signal].apply(lambda x: x.shape[0]) > win_size]
 
-    df_trial = pyal.restrict_to_interval(df_, epoch_fun=trial_epoch)
-    df_trial = df_trial[df_trial[pca_signal].apply(lambda x: x.shape[0]) > win_size]
+        rand_idx = params.rng.choice(len(df_trial), size=n_trials_window, replace=False)
+        df_sample = df_trial.iloc[rand_idx].reset_index(drop=True)
 
-    random_trial_indices = params.rng.choice(len(df_trial), size=n_trials_window, replace=False)
-    df_sample = df_trial.iloc[random_trial_indices].reset_index(drop=True)
+        windowed = []
+        for _, trial in df_sample.iterrows():
+            tlen = len(trial[pca_signal])
+            s = params.rng.integers(0, tlen - win_size)
+            tc = trial.copy()
+            tc[pca_signal] = trial[pca_signal][s:s + win_size]
+            windowed.append(tc)
+        df_sample = pd.DataFrame(windowed).reset_index(drop=True)
 
-    # Randomly select a window of win_size points in each row
-    df_sample_windowed = []
-    for idx, trial in df_sample.iterrows():
-        trial_length = len(trial[pca_signal])
+        pca_rnd = pyal.fit_dim_reduce_model(df_sample, PCA(n_components, svd_solver='full'), pca_signal)
 
-        # Randomly select starting point
-        start_idx = params.rng.integers(0, trial_length - win_size)
-        end_idx = start_idx + win_size
+        return pca_cm, pca_rnd, pca_signal
 
-        # Create windowed trial
-        trial_copy = trial.copy()
-        trial_copy[pca_signal] = trial[pca_signal][start_idx:end_idx]
-        df_sample_windowed.append(trial_copy)
-
-    df_sample = pd.DataFrame(df_sample_windowed).reset_index(drop=True)
-
-    pca_model_random = pyal.fit_dim_reduce_model(df_sample, PCA(10, svd_solver='full'), pca_signal)
-
-    bci_ch_mask = np.isin(df_[f"{bci_area}_unit_guide"][0][:,0], session.chmap['BCI'])
-    # correcting for DLS channel mismatch
-    bci_ch_mask = bci_ch_mask[-df_[f'{pca_signal}'][0].shape[1]:]
-    return bci_ch_mask, pca_model_cm, pca_model_random, pca_signal
+    return (fit_cm_vs_random_pca,)
 
 
 @app.cell
-def _(
-    bci_ch_mask,
-    np,
-    pca_model_cm,
-    pca_model_random,
-    pca_signal,
-    plt,
-    session,
-):
+def _(df_, fit_cm_vs_random_pca, np, plt, session):
+    pca_model_cm, pca_model_random, pca_signal = fit_cm_vs_random_pca(
+        session.session,
+        plot_win=(1,0.1),
+        n_components=10
+    )
+
     fig, axs = plt.subplots(2, 1, figsize=(14, 6), sharex=True, sharey=True)
 
     # Plot PCA components from random trials
@@ -156,6 +156,10 @@ def _(
     axs[1].set_ylabel('PC Index')
     plt.colorbar(im1, ax=axs[1])
 
+    bci_area = 'mop' if 'mop' in pca_signal else 'cp'
+    bci_ch_mask = np.isin(df_[f"{bci_area}_unit_guide"][0][:,0], session.chmap['BCI'])
+    # correcting for DLS channel mismatch
+    bci_ch_mask = bci_ch_mask[-df_[f'{pca_signal}'][0].shape[1]:]
     # Add vertical lines to indicate BCI channels
     bci_indices = np.where(bci_ch_mask)[0]
     if len(bci_indices) > 0:
@@ -168,7 +172,7 @@ def _(
     fig.suptitle(f'PCA Component Loadings Comparison - {pca_signal}\n{session.session}')
     plt.tight_layout()
     plt.show()
-    return
+    return pca_model_cm, pca_model_random, pca_signal
 
 
 @app.cell
@@ -200,7 +204,6 @@ def _(
 
     # Generate null distribution: principal angles between random manifolds
     n_permutations = params.n_iter
-
     n_features = loadings_cm.shape[0]
     n_components = loadings_cm.shape[1]
     random_angles = []
@@ -222,14 +225,15 @@ def _(
     # Principal angles comparison
     ax_angles.plot(range(1, n_components + 1), principal_angles_deg, 'o-', 
                 linewidth=2, markersize=8, label='Cursor Match vs Random Epochs')
-    ax_angles.plot(range(1, n_components + 1), np.mean(random_angles, axis=0), 'o-', 
-                linewidth=2, markersize=8, label='Random Manifolds')
     ax_angles.fill_between(
         range(1, n_components + 1), 
         np.percentile(random_angles, 5, axis=0),
         np.percentile(random_angles, 95, axis=0),
         alpha=0.3, 
         color=params.colors.color_cycle[0])
+    ax_angles.plot(range(1, n_components + 1), np.mean(random_angles, axis=0), 'o-', 
+                linewidth=2, markersize=8, label='Random Manifolds')
+
     ax_angles.set_xlabel('Principal Angle Index')
     ax_angles.set_ylabel('Angle (degrees)')
     ax_angles.set_title('Principal Angles Between PCA Subspaces')
@@ -284,6 +288,120 @@ def _(
 
     axs_pw.grid(False)
     plt.show()
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    Run principal angles analysis for all sessions
+    """)
+    return
+
+
+@app.cell
+def _(profile):
+    data_dict = {}
+    for _animal in profile.get_animals():
+        data_dict[_animal] = profile.get_filt_sessions(
+            animal=_animal, 
+            has_feedback=True,
+            is_bad = False,
+            good_lickometer=True,
+            spikeglx_crashed=False)
+    session_all = [s for sl in data_dict.values() for s in sl if 'rrr' not in profile.get_session(s)['task']]
+    print(f'number of sessions: {len(session_all)}')
+    return
+
+
+@app.cell
+def _():
+    # n_components_all = 10
+    # results = {'mop_rates': [], 'dls_rates': []}
+
+    # def _trial_epoch(trial):
+    #     if trial["catch"] is True:
+    #         return slice(0, trial['idx_catch_cursor_match'][0])
+    #     elif len(trial['idx_cursor_match']) > 0:
+    #         return slice(0, trial['idx_cursor_match'][0])
+    #     return slice(0, 0)
+
+    # for session_name in tqdm(session_all):
+    #     try:
+    #         _session = dataTools.bci_session(session_name)
+    #         _df = frbciTools.frbci_preprocess(_session)
+
+    #         _bci_area = frbciTools.get_bci_area(_df, _session.chmap['BCI'])
+    #         _pca_signal = 'dls_rates' if 'cp' in _bci_area.lower() else 'mop_rates'
+
+    #         _bin_size = _df["bin_size"][0]
+    #         _win_size = int((plot_win[0] + plot_win[1]) / _bin_size)
+
+    #         _df_window = pyal.restrict_to_interval(
+    #             _df,
+    #             start_point_name="idx_cursor_match",
+    #             rel_start=-int(plot_win[0] / _bin_size),
+    #             rel_end=int(plot_win[1] / _bin_size),
+    #         )
+    #         _pca_cm = pyal.fit_dim_reduce_model(_df_window, PCA(n_components_all, svd_solver='full'), _pca_signal)
+
+    #         _n_trials_window = len(_df_window)
+    #         _df_trial = pyal.restrict_to_interval(_df, epoch_fun=_trial_epoch)
+    #         _df_trial = _df_trial[_df_trial[_pca_signal].apply(lambda x: x.shape[0]) > _win_size]
+
+    #         _rand_idx = params.rng.choice(len(_df_trial), size=_n_trials_window, replace=False)
+    #         _df_sample = _df_trial.iloc[_rand_idx].reset_index(drop=True)
+
+    #         _windowed = []
+    #         for _, _trial in _df_sample.iterrows():
+    #             _tlen = len(_trial[_pca_signal])
+    #             _s = params.rng.integers(0, _tlen - _win_size)
+    #             _tc = _trial.copy()
+    #             _tc[_pca_signal] = _trial[_pca_signal][_s:_s + _win_size]
+    #             _windowed.append(_tc)
+    #         _df_sample = pd.DataFrame(_windowed).reset_index(drop=True)
+
+    #         _pca_rnd = pyal.fit_dim_reduce_model(_df_sample, PCA(n_components_all, svd_solver='full'), _pca_signal)
+
+    #         _angles = np.rad2deg(linalg.subspace_angles(_pca_cm.components_.T, _pca_rnd.components_.T))
+    #         results[_pca_signal].append(_angles)
+
+    #     except Exception as e:
+    #         print(f"Skipping {session_name}: {e}")
+
+    # mop_angles = np.array(results['mop_rates'])   # (n_mop_sessions, n_components)
+    # cp_angles  = np.array(results['dls_rates'])   # (n_cp_sessions, n_components)
+
+    # print(f"M1 sessions: {len(mop_angles)}, CP/DLS sessions: {len(cp_angles)}")
+
+    # # ── scatter: mop mean vs cp mean per PC index, with identity line ──────────
+    # fig_cross, ax_cross = plt.subplots(1, 1, figsize=(6, 6))
+
+    # pci = np.arange(1, n_components_all + 1)
+
+    # if len(mop_angles) > 0 and len(cp_angles) > 0:
+    #     mop_mean = mop_angles.mean(axis=0)
+    #     cp_mean  = cp_angles.mean(axis=0)
+    #     mop_sem  = mop_angles.std(axis=0) / np.sqrt(len(mop_angles))
+    #     cp_sem   = cp_angles.std(axis=0)  / np.sqrt(len(cp_angles))
+
+    #     sc = ax_cross.scatter(mop_mean, cp_mean, c=pci, cmap='viridis', s=80, zorder=3)
+    #     ax_cross.errorbar(mop_mean, cp_mean,
+    #                 xerr=mop_sem, yerr=cp_sem,
+    #                 fmt='none', color='gray', alpha=0.5, zorder=2)
+    #     plt.colorbar(sc, ax=ax_cross, label='PC index')
+
+    # lim = (0, 90)
+    # ax_cross.plot(lim, lim, 'k--', linewidth=1.5, label='identity')
+    # ax_cross.set_xlim(lim); ax_cross.set_ylim(lim)
+    # ax_cross.set_xlabel(f'M1 (mop) principal angle (°)\n[n={len(mop_angles)} sessions]')
+    # ax_cross.set_ylabel(f'CP/DLS principal angle (°)\n[n={len(cp_angles)} sessions]')
+    # ax_cross.set_title('Principal Angles: Cursor Match vs Random Epochs\nM1 vs CP/DLS across sessions')
+    # ax_cross.set_aspect('equal')
+    # ax_cross.legend()
+    # ax_cross.grid(True, alpha=0.3)
+    # plt.tight_layout()
+    # plt.show()
     return
 
 
