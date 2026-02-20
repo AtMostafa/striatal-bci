@@ -344,6 +344,30 @@ def combine_neural_fields(df):
 
     return df
 
+def get_rates_full_session(df, spike_field, std=0.05):
+    """
+    This function will get the firing rate of all the trials concatenated. It will return a 2D array of shape (n_timepoints, n_neurons)
+    This is needed because the function pyal.add_firing_rates does it for individual trials so there are discontinuities in the concatenated data
+    
+    Args:
+        df (pd.DataFrame): pyaldata dataframe
+        spike_field (str): name of the field with the spikes to get the firing rates from
+        std (float): standard deviation of the gaussian kernel used to smooth the firing rates (seconds
+    
+    Returns:
+        rates (np.ndarray): firing rates of shape (n_timepoints, n_neurons)
+    """
+    if not spike_field.endswith('_spikes'):
+        raise ValueError("spike_field should end with '_spikes'")
+    
+    spikes = np.vstack(df[spike_field])
+    bin_size = df.bin_size[0]
+    
+    win = pyal.smoothing.norm_gauss_window(bin_size, std)
+    
+    rates = pyal.smoothing.smooth_data(spikes, win=win/np.sum(win), backend="convolve1d") / bin_size
+    
+    return rates    
 
 def restrict_to_interval_inclusive(df, start_point_name, t_before, t_after, extract_field, only_rewarded=True):
     '''
@@ -371,8 +395,10 @@ def restrict_to_interval_inclusive(df, start_point_name, t_before, t_after, extr
     else:
         idx_cm = [cm + start for cm, start in zip(df[start_point_name], df["idx_trial_start"]) if cm.size>0]
     idx_cm = np.asarray(idx_cm, dtype=int)
+    
     # Concatenate all data for the extract field
-    extracted_data = np.vstack(df[extract_field])
+    extracted_data = get_rates_full_session(df, spike_field=extract_field, std=0.05)
+
 
     # Check that there is enough data before and after cm
     idx_good_cm = idx_cm[(idx_cm + n_before >= 0) & (idx_cm + n_after < extracted_data.shape[0])]
