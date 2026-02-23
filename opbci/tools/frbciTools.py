@@ -13,7 +13,7 @@ def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
     df0 = pyalTools.preprocess_general(session.pyal)
     # df0 = pyal.combine_time_bins(df0, int(defs.BIN_SIZE / df0['bin_size'][0]))
     
-    df0 = correct_changing_bci_channels(session, df0)
+    session,df0 = correct_changing_bci_channels(session, df0)
     
     df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "cp_rates", "cp_pca")
     df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "mop_rates", "mop_pca")
@@ -60,9 +60,14 @@ def correct_changing_bci_channels(session, df) -> pd.DataFrame:
     
     if not same_bci_ch:
         warnings.warn("BCI CHANNELS CHANGED DURING SESSION! TRIMMING DATA TO LAST CHANGE.")
-        time_of_change = ch_list_t[-1]
+        idx_change = np.where([x != ch_list[0] for x in ch_list])[0][0]
+        # Trimming data to last change in bci channels
+        time_of_change = ch_list_t[idx_change]
         df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
-    return df
+        # Save new bci channels in session chmap
+        session.chmap['BCI'] = ch_list[idx_change]
+        
+    return session, df
 
 
 def get_bci_channels(session, df):
