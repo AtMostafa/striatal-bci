@@ -21,19 +21,38 @@ def p_lick_before_cm(df0:pd.DataFrame, min_time = 5, win= 0.5):
     win = abs(win)
     # Remove trials shorter than 1s
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
-    t_start, p_licks = [], []
-    for i in np.arange(-min_time,-win+binsize,binsize):
-        df_ = pyal.restrict_to_interval(df0, start_point_name='idx_cursor_match', rel_start=(i/binsize), rel_end=(i+win)/binsize, ignore_warnings=True)
-        cleaned = df_['idx_lick'].apply(
-            lambda x: 1 if len([v for v in x if pd.notna(v)])>0 else 0
-            )
-        t_start.append(i+win)
-        p_licks.append(cleaned.sum() / len(cleaned))
 
-    t_start = np.array(t_start)
-    p_licks = np.array(p_licks)
-    
-    return p_licks, t_start
+    idx_cm = df0['idx_cursor_match'].values.astype(float)
+    trial_lengths = df0['trial_length'].values
+
+    # Pre-compute lick indices (in bins, relative to trial start) — do this ONCE
+    lick_indices = []
+    for licks in df0['idx_lick']:
+        lick_arr = np.atleast_1d(licks).astype(float)
+        lick_indices.append(lick_arr[~np.isnan(lick_arr)])
+
+    timepoints = np.arange(-min_time, -win + binsize, binsize)
+
+    p_licks = []
+    for t in timepoints:
+        # Window in bins relative to trial start
+        win_start = idx_cm + t / binsize          # = idx_cm + rel_start
+        win_end   = idx_cm + (t + win) / binsize  # = idx_cm + rel_end
+
+        # Drop trials where the window doesn't fit (matches pyal.restrict_to_interval behavior)
+        fits = (win_start >= 0) & (win_end + 1 <= trial_lengths)
+
+        n_lick = sum(
+            bool(np.any((licks >= ws) & (licks <= we + 1)))
+            if len(licks) > 0 else False
+            for licks, ws, we, f in zip(lick_indices, win_start, win_end, fits)
+            if f
+        )
+        n_trials = fits.sum()
+        p_licks.append(n_lick / n_trials if n_trials > 0 else np.nan)
+
+    return np.array(p_licks), timepoints + win
+
 
 def p_lick_before_reward(df0:pd.DataFrame, min_time = 5, win= 0.5):
     """df0 is the output of `pyalTools.preprocess_general`
@@ -46,19 +65,37 @@ def p_lick_before_reward(df0:pd.DataFrame, min_time = 5, win= 0.5):
     # Remove trials shorter than 1s
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
     df0 = pyal.select_trials(df0, "reward == True")
-    t_start, p_licks = [], []
-    for i in np.arange(-min_time,-win+binsize,binsize):
-        df_ = pyal.restrict_to_interval(df0, start_point_name='idx_cursor_match', rel_start=(i/binsize), rel_end=(i+win)/binsize, ignore_warnings=True)
-        cleaned = df_['idx_lick'].apply(
-            lambda x: 1 if len([v for v in x if pd.notna(v)])>0 else 0
-            )
-        t_start.append(i+win)
-        p_licks.append(cleaned.sum() / len(cleaned))
 
-    t_start = np.array(t_start)
-    p_licks = np.array(p_licks)
-    
-    return p_licks, t_start
+    idx_cm = df0['idx_cursor_match'].values.astype(float)
+    trial_lengths = df0['trial_length'].values
+
+    # Pre-compute lick indices (in bins, relative to trial start) — do this ONCE
+    lick_indices = []
+    for licks in df0['idx_lick']:
+        lick_arr = np.atleast_1d(licks).astype(float)
+        lick_indices.append(lick_arr[~np.isnan(lick_arr)])
+
+    timepoints = np.arange(-min_time, -win + binsize, binsize)
+
+    p_licks = []
+    for t in timepoints:
+        # Window in bins relative to trial start
+        win_start = idx_cm + t / binsize          # = idx_cm + rel_start
+        win_end   = idx_cm + (t + win) / binsize  # = idx_cm + rel_end
+
+        # Drop trials where the window doesn't fit (matches pyal.restrict_to_interval behavior)
+        fits = (win_start >= 0) & (win_end + 1 <= trial_lengths)
+
+        n_lick = sum(
+            bool(np.any((licks >= ws) & (licks <= we + 1)))
+            if len(licks) > 0 else False
+            for licks, ws, we, f in zip(lick_indices, win_start, win_end, fits)
+            if f
+        )
+        n_trials = fits.sum()
+        p_licks.append(n_lick / n_trials if n_trials > 0 else np.nan)
+
+    return np.array(p_licks), timepoints + win
 
 def led_transition_before_cm(df0:pd.DataFrame, n_led_back = 10) -> tuple[np.ndarray, np.ndarray]:
     """df0 is the output of `pyalTools.preprocess_general`
