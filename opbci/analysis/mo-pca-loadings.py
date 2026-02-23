@@ -267,7 +267,7 @@ def _(latents, linalg, np, session_all, tqdm):
             results[_pca_signal].append(_angles)
         except Exception as e:
             tqdm.write(f"Skipping {session_name}: {e}")
-    return (results,)
+    return n_components_all, results
 
 
 @app.cell
@@ -313,6 +313,79 @@ def _(np, params, plt, results):
     fig_vp.suptitle('Principal Angles per PC: Cursor Match vs Random Epochs')
     plt.tight_layout()
     plt.show()
+    return
+
+
+@app.cell
+def _(latents, n_components_all, np, session_all, tqdm):
+    pair_results = {'mop_rates': [], 'dls_rates': []}
+
+    for _session_name in tqdm(session_all):
+        try:
+            _pca_cm, _pca_rnd, _pca_signal = latents.fit_cm_vs_random_pca(
+                _session_name,
+                plot_win=(1,0.1),
+                n_components=n_components_all
+            )
+            v_cm_ = _pca_cm.components_
+            v_rnd_ = _pca_rnd.components_
+            # Normalize (should already be unit vectors from PCA, but be safe)
+            v_cm_ = v_cm_ / np.linalg.norm(v_cm_, axis=1, keepdims=True)
+            v_rnd_ = v_rnd_ / np.linalg.norm(v_rnd_, axis=1, keepdims=True)
+
+            _dot_matrix = np.abs(v_cm_ @ v_rnd_.T)                          # (n_components, n_components)
+            _dot_matrix = np.clip(_dot_matrix, 0, 1)
+            _pairwise_angles_deg = np.rad2deg(np.arccos(_dot_matrix))       # angle near 0° = aligned
+
+            pair_results[_pca_signal].append(_pairwise_angles_deg)
+        except Exception as e:
+            tqdm.write(f"Skipping {_session_name}: {e}")
+    return (pair_results,)
+
+
+@app.cell
+def _(n_components_all, pair_results, params, plt):
+
+    _area_labels = {'mop_rates': 'M1', 'dls_rates': 'DLS'}
+    _labels = [f'PC{i+1}' for i in range(n_components_all)]
+    _vmin, _vmax = 0, 90
+    _keys = [k for k in pair_results if len(pair_results[k]) > 0]
+    _n_cols = len(_keys)
+    _n_rows = max(len(pair_results[k]) for k in _keys)
+
+    fig_all, axs_all = plt.subplots(
+        _n_rows, _n_cols,
+        figsize=(5 * _n_cols, 4 * _n_rows),
+        squeeze=False,
+    )
+
+    for _col, _key in enumerate(_keys):
+        _matrices = pair_results[_key]
+        for _row, _mat in enumerate(_matrices):
+            _ax = axs_all[_row][_col]
+            _im = _ax.imshow(_mat, cmap='RdYlGn_r', vmin=_vmin, vmax=_vmax, aspect='auto')
+            _ax.set_xticks(range(n_components_all)); _ax.set_xticklabels(_labels)
+            _ax.set_yticks(range(n_components_all)); _ax.set_yticklabels(_labels)
+            _ax.set_xlabel('Random PCs')
+            _ax.set_ylabel('CM PCs')
+            _ax.grid(False)
+            plt.colorbar(_im, ax=_ax, label='°', shrink=0.8)
+            for _i in range(n_components_all):
+                for _j in range(n_components_all):
+                    _c = 'white' if _mat[_i, _j] < 30 or _mat[_i, _j] > 70 else 'black'
+                    _ax.text(_j, _i, f'{_mat[_i, _j]:.0f}°', ha='center', va='center', color=_c)
+            if _row == 0:
+                _ax.set_title(_area_labels.get(_key, _key))
+
+        # hide unused rows for this column
+        for _row in range(len(_matrices), _n_rows):
+            axs_all[_row][_col].set_visible(False)
+
+    fig_all.suptitle('Pairwise PC Angles: Cursor Match vs Random Epochs', y=1.005)
+    plt.tight_layout()
+    plt.savefig(params.figPath / "Pairwise PC Angles-Cursor Match vs Random Epochs.pdf", dpi=600)
+    plt.show()
+
     return
 
 
