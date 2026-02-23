@@ -145,15 +145,22 @@ def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0, n_re
     win = abs(win)
     n_sample = int(win / binsize)
 
+    # Pre-extract once — avoids n_iter*n_repeats calls to df.iloc
+    trial_lengths = df0['trial_length'].values
+    lick_indices = []
+    for licks in df0['idx_lick']:
+        lick_arr = np.atleast_1d(licks).astype(float)
+        lick_indices.append(lick_arr[~np.isnan(lick_arr)])
+    n_trials = len(lick_indices)
+
     out = np.zeros(n_repeats)
     for rep in range(n_repeats):
         n_licks = 0
         for _ in range(n_iter):
-            trial_id = int(params.rng.random() * df0.shape[0])
-            trial = df0.iloc[trial_id]
-            start_ind = int(params.rng.random() * (trial['trial_length'] - n_sample))
-            good_idx = np.arange(start_ind, start_ind + n_sample)
-            n_licks = n_licks + (1 if np.isin(trial['idx_lick'], good_idx).any() else 0)
+            trial_id = int(params.rng.random() * n_trials)
+            start_ind = int(params.rng.random() * (trial_lengths[trial_id] - n_sample))
+            licks = lick_indices[trial_id]
+            n_licks += bool(len(licks) > 0 and np.any((licks >= start_ind) & (licks < start_ind + n_sample)))
         out[rep] = n_licks
 
     return out / n_iter
