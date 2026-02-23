@@ -13,7 +13,8 @@ from .tools import (
     read_npx,
     motionTools,
     bciSimTools,
-    frbciTools
+    frbciTools,
+    latents
 )
 
 __all__ = [
@@ -31,7 +32,8 @@ __all__ = [
     "defs",
     "motionTools",
     "bciSimTools",
-    "frbciTools"
+    "frbciTools",
+    "latents"
 ]
 
 from cycler import cycler
