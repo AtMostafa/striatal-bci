@@ -22,7 +22,8 @@ def p_lick_before_cm(df0:pd.DataFrame, min_time = 5, win= 0.5):
     # Remove trials shorter than 1s
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
 
-    idx_cm = df0['idx_cursor_match'].values.astype(float)
+    # Extract scalar per trial (idx_cursor_match may be stored as a 1-element array)
+    idx_cm = np.array([np.atleast_1d(v)[0] for v in df0['idx_cursor_match']])
     trial_lengths = df0['trial_length'].values
 
     # Pre-compute lick indices (in bins, relative to trial start) — do this ONCE
@@ -66,7 +67,8 @@ def p_lick_before_reward(df0:pd.DataFrame, min_time = 5, win= 0.5):
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
     df0 = pyal.select_trials(df0, "reward == True")
 
-    idx_cm = df0['idx_cursor_match'].values.astype(float)
+    # Extract scalar per trial (idx_cursor_match may be stored as a 1-element array)
+    idx_cm = np.array([np.atleast_1d(v)[0] for v in df0['idx_cursor_match']])
     trial_lengths = df0['trial_length'].values
 
     # Pre-compute lick indices (in bins, relative to trial start) — do this ONCE
