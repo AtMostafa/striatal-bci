@@ -8,7 +8,10 @@ from opbci import params
 from . import dataTools, frbciTools
 
 
-def fit_cm_vs_random_pca(session: str, plot_win=(1, 0.1), n_components=10):
+def fit_cm_vs_random_pca(session: str | dataTools.bci_session,
+    plot_win=(1, 0.1), 
+    n_components=10
+    ) -> tuple[PCA, PCA, str]:
     """
     Fit two PCA models on a session:
     - pca_cm:  fitted on the cursor-match window
@@ -16,7 +19,9 @@ def fit_cm_vs_random_pca(session: str, plot_win=(1, 0.1), n_components=10):
 
     Returns
     -------
-    pca_cm, pca_rnd, pca_signal
+    pca_cm: trained model,
+    pca_rnd: trained moel,
+    pca_signal: name of the signal on which PCA was fit (e.g. 'dls_rates' or 'mop_rates')
     """
     if isinstance(session, str):
         session = dataTools.bci_session(session)
