@@ -103,7 +103,7 @@ class bci_session:
     
     def load_pyal(self):
         "load the pyaldata object from the session and add the `self._pyal` to the object"
-        self._pyal = pyal.load_pyaldata(self.session_path)
+        self._pyal = load_pyal_data(self.session_path)
         return self._pyal
     
     def load_bin_size(self):
@@ -201,14 +201,14 @@ class bci_session:
         self.df['timestamp'] = self.df['timestamp'] - (first_rising_edge / ephys_fs)
 
 
-def load_pyal_data(path: Path | str) -> pd.DataFrame:
+def load_pyal_data(session_path: Path | str) -> pd.DataFrame:
     """
     Loads pyal_data files. If it's a *.mat file, it is loaded, gets pickled and returned.
     If the pickle already exists, the pickle gets loaded instead of the *.mat file.
     
     Parameters
     ----------
-    `path`: path to a *.mat file (or a *.p file).
+    `session_path`: path to session containing either *.mat file(s) or a *.p file.
     
     Returns
     -------
@@ -220,26 +220,28 @@ def load_pyal_data(path: Path | str) -> pd.DataFrame:
             assert isinstance(out, pd.DataFrame), f'wrong data in pickle {pickle_path}'
         return out
 
-    if isinstance(path, str):
-        path = Path(path)
+    if isinstance(session_path, str):
+        session_path = Path(session_path)
     
-    assert path.is_file(), f'path is not to a file: {path}'
-    
-    if path.suffix == '.p':
-        return load_pickle(path)
-    elif path.suffix == '.mat':
-        pickle_path = path.with_suffix('.p')
+    assert session_path.is_dir(), f'path is not to a directory: {session_path}'
+    p_list = list(session_path.glob("*pyaldata*.p"))
+    mat_list = sorted(list(session_path.glob("*pyaldata*.mat")))
+    if p_list:
+        return load_pickle(p_list[0])  # there is only one pickle file
+    elif mat_list:
+        pickle_path = mat_list[0].with_suffix('.p')
         if pickle_path.exists():
             return load_pickle(pickle_path)
         else:
-            df = pyal.mat2dataframe(path, shift_idx_fields=True)
+            df = []
+            for file in mat_list:
+                df.append(pyal.mat2dataframe(file, shift_idx_fields=False))
+            df = pd.concat(df, ignore_index=True)
             with open(pickle_path, 'wb') as f:
                 pickle.dump(df, f)
             return df
     else:
-        raise NameError(f'wrong file suffix: {path}')
-
-
+        raise NameError(f'wrong file suffix: {session_path}')
 
 def get_data_array(data_list: list[pd.DataFrame], epoch: Callable =None , area: str ='M1', model: Callable =None, n_components:int = 10) -> np.ndarray:
     """
