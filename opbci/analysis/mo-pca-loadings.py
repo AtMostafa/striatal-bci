@@ -313,7 +313,6 @@ def _(np, params, plt, results):
     fig_vp.suptitle('Principal Angles per PC: Cursor Match vs Random Epochs')
     plt.tight_layout()
     plt.show()
-
     return
 
 
