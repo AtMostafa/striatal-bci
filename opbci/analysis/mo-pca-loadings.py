@@ -387,5 +387,94 @@ def _(n_components_all, pair_results, params, plt):
     return
 
 
+@app.cell
+def _(latents, params, session_all, tqdm):
+    # ── Alignment-Index Analysis (Elsayed et al. 2016, Nat Comms) ─────────────────
+    #
+    # For each session fit PCA on the cursor-match (CM) window and on randomly
+    # sampled trial windows, then compute:
+    #
+    #   AI = (variance of CM data captured by random-epoch PCs) /
+    #        (variance of CM data captured by CM PCs)
+    #      [symmetric: average of both cross-epoch directions]
+    #
+    # A null distribution is built by replacing the cross-epoch PCs with random
+    # orthonormal subspaces of the same dimensionality drawn uniformly from
+    # R^{n_neurons}.  Low AI (< null) → CM and random subspaces are more
+    # orthogonal than expected; high AI (> null) → they are more aligned.
+
+    _n_comp_ai = 5        # dimensionality for alignment-index analysis
+
+    ai_data = {
+        'mop_rates': {'ai': [], 'null_ai': []},
+        'dls_rates': {'ai': [], 'null_ai': []},
+    }
+
+    for _sn_ai in tqdm(session_all):
+        try:
+            _res = latents.compute_cm_vs_random_alignment(
+                _sn_ai,
+                n_components=_n_comp_ai,
+                n_iter=params.n_iter,
+            )
+            _sig = _res['pca_signal']
+            ai_data[_sig]['ai'].append(_res['ai'])
+            ai_data[_sig]['null_ai'].append(_res['null_ai'])
+        except Exception as _e:
+            tqdm.write(f"Skipping {_sn_ai}: {_e}")
+    return (ai_data,)
+
+
+@app.cell
+def _(ai_data, np, params, plt):
+    _n_comp_ai = 5
+    # ── Summary plot ──────────────────────────────────────────────────────────────
+    _area_labels_ai = {'mop_rates': 'M1 (mop)', 'dls_rates': 'DLS (c)'}
+    _keys_ai = [k for k in ai_data if len(ai_data[k]['ai']) > 0]
+    _pal = [params.colors.color_cycle[i] for i in range(len(_keys_ai))]
+
+    fig_ai, ax_ai = plt.subplots(figsize=(3.5 * len(_keys_ai), 5))
+
+    for _pos, (_sig, _col) in enumerate(zip(_keys_ai, _pal)):
+        _ais      = np.array(ai_data[_sig]['ai'])                       # (n_sessions,)
+        _null_all = np.concatenate(ai_data[_sig]['null_ai'])            # pooled null
+
+        # ── null shading (90 % CI pooled across sessions) ──
+        _null_lo, _null_med, _null_hi = np.percentile(_null_all, [5, 50, 95])
+        ax_ai.fill_between(
+            [_pos - 0.35, _pos + 0.35], _null_lo, _null_hi,
+            color='grey', alpha=0.25, zorder=1, label='Null 90 % CI' if _pos == 0 else ''
+        )
+        ax_ai.hlines(_null_med, _pos - 0.35, _pos + 0.35,
+                     colors='grey', linestyles='--', linewidths=1.5, zorder=2)
+
+        # ── individual session dots ──
+        _jitter = params.rng.uniform(-0.12, 0.12, size=len(_ais))
+        ax_ai.scatter(
+            _pos + _jitter, _ais, s=45, zorder=5, alpha=0.8,
+            color=_col, edgecolors='none',
+        )
+
+        # ── median diamond ──
+        _med = np.median(_ais)
+        ax_ai.scatter(
+            _pos, _med, s=150, marker='D', zorder=6, color=_col, edgecolors='black', linewidths=1.2
+        )
+
+    ax_ai.set_xticks(range(len(_keys_ai)))
+    ax_ai.set_xticklabels([_area_labels_ai[k] for k in _keys_ai])
+    ax_ai.set_ylabel('Alignment Index')
+    ax_ai.set_ylim(0, 1.15)
+    ax_ai.set_title(
+        f'How well does the random-epoch model explain CM variance?\n'
+        f'(Elsayed et al. 2016, top {_n_comp_ai} PCs;  grey = null 90 % CI)'
+    )
+    ax_ai.legend(loc='upper right')
+    plt.tight_layout()
+    plt.savefig(params.figPath / "Alignment Index - CM vs Random (Elsayed 2016).pdf", dpi=600)
+    plt.show()
+    return
+
+
 if __name__ == "__main__":
     app.run()
