@@ -97,7 +97,7 @@ class bci_session:
     def load_logs(self):
         "load the logs from the session and add the `self._df` to the object"
         self._df = logTools.get_bci_logs(self.session_path)
-        self.rezero_log_df()
+        self._rezero_log_df()
 
         return self._df
     
@@ -179,7 +179,7 @@ class bci_session:
         self._hold_times = np.array(th_x)
         return self._hold_times, np.array(th_t)
 
-    def rezero_log_df(self):
+    def _rezero_log_df(self):
         """
         This function will sync the logs with the pyControl and Ephys data
         Based on first rising edge of the sync chanel in the raw bin.
