@@ -366,21 +366,20 @@ def _(n_components_all, pair_results, params, plt):
             _im = _ax.imshow(_mat, cmap='RdYlGn_r', vmin=_vmin, vmax=_vmax, aspect='auto')
             _ax.set_xticks(range(n_components_all)); _ax.set_xticklabels(_labels)
             _ax.set_yticks(range(n_components_all)); _ax.set_yticklabels(_labels)
-            _ax.set_xlabel('Random PCs')
-            _ax.set_ylabel('CM PCs')
             _ax.grid(False)
-            plt.colorbar(_im, ax=_ax, label='°', shrink=0.8)
             for _i in range(n_components_all):
                 for _j in range(n_components_all):
                     _c = 'white' if _mat[_i, _j] < 30 or _mat[_i, _j] > 70 else 'black'
                     _ax.text(_j, _i, f'{_mat[_i, _j]:.0f}°', ha='center', va='center', color=_c)
             if _row == 0:
                 _ax.set_title(_area_labels.get(_key, _key))
-
         # hide unused rows for this column
         for _row in range(len(_matrices), _n_rows):
             axs_all[_row][_col].set_visible(False)
 
+    _ax.set_xlabel('Random PCs')
+    _ax.set_ylabel('CM PCs')
+    plt.colorbar(_im, ax=_ax, label='°', shrink=0.8)
     fig_all.suptitle('Pairwise PC Angles: Cursor Match vs Random Epochs', y=1.005)
     plt.tight_layout()
     plt.savefig(params.figPath / "Pairwise PC Angles-Cursor Match vs Random Epochs.pdf", dpi=600)
