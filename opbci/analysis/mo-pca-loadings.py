@@ -385,7 +385,6 @@ def _(n_components_all, pair_results, params, plt):
     plt.tight_layout()
     plt.savefig(params.figPath / "Pairwise PC Angles-Cursor Match vs Random Epochs.pdf", dpi=600)
     plt.show()
-
     return
 
 
