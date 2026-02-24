@@ -429,7 +429,7 @@ def _(latents, params, session_all, tqdm):
 def _(ai_data, np, params, plt):
     _n_comp_ai = 5
     # ── Summary plot ──────────────────────────────────────────────────────────────
-    _area_labels_ai = {'mop_rates': 'M1 (mop)', 'dls_rates': 'DLS (c)'}
+    _area_labels_ai = {'mop_rates': 'M1', 'dls_rates': 'DLS'}
     _keys_ai = [k for k in ai_data if len(ai_data[k]['ai']) > 0]
     _pal = [params.colors.color_cycle[i] for i in range(len(_keys_ai))]
 
@@ -446,7 +446,7 @@ def _(ai_data, np, params, plt):
             color='grey', alpha=0.25, zorder=1, label='Null 90 % CI' if _pos == 0 else ''
         )
         ax_ai.hlines(_null_med, _pos - 0.35, _pos + 0.35,
-                     colors='grey', linestyles='--', linewidths=1.5, zorder=2)
+            colors='grey', linestyles='--', linewidths=1.5, zorder=2)
 
         # ── individual session dots ──
         _jitter = params.rng.uniform(-0.12, 0.12, size=len(_ais))
@@ -454,11 +454,8 @@ def _(ai_data, np, params, plt):
             _pos + _jitter, _ais, s=45, zorder=5, alpha=0.8,
             color=_col, edgecolors='none',
         )
-
-        # ── median diamond ──
-        _med = np.median(_ais)
         ax_ai.scatter(
-            _pos, _med, s=150, marker='D', zorder=6, color=_col, edgecolors='black', linewidths=1.2
+            _pos, np.median(_ais), s=100, marker='D', zorder=4, color=params.colors.color_cycle[-_pos-1]
         )
 
     ax_ai.set_xticks(range(len(_keys_ai)))
@@ -469,7 +466,7 @@ def _(ai_data, np, params, plt):
         f'How well does the random-epoch model explain CM variance?\n'
         f'(Elsayed et al. 2016, top {_n_comp_ai} PCs;  grey = null 90 % CI)'
     )
-    ax_ai.legend(loc='upper right')
+    ax_ai.legend()
     plt.tight_layout()
     plt.savefig(params.figPath / "Alignment Index - CM vs Random (Elsayed 2016).pdf", dpi=600)
     plt.show()
