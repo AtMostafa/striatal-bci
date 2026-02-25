@@ -427,17 +427,23 @@ def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_fi
 
 def resample_log_to_pyal(
     session: str | dataTools.bci_session,
+    pyal_df: pd.DataFrame,
     log_var: str,
     method: str = "nearest",
 ) -> np.ndarray:
     """
-    Resample irregularly-sampled log data onto the regular pyaldata bin grid.
+    Resample irregularly-sampled log data onto the bin grid of a pyaldata DataFrame.
 
     Parameters
     ----------
     session : str or dataTools.bci_session
         Session identifier string or an already-loaded bci_session object.
+        Used only to retrieve the log data via ``session.get_log_data(log_var)``.
         If a string is given, the session is loaded automatically.
+    pyal_df : pd.DataFrame
+        A pyaldata-style DataFrame whose rows define the bins to resample onto.
+        This can be ``session.pyal`` directly or any downstream derivative such
+        as the output of ``frbciTools.frbci_preprocess()``.
     log_var : str
         Name of the log variable to retrieve via ``session.get_log_data()``.
         E.g. ``"cursor_value"``.
@@ -449,9 +455,10 @@ def resample_log_to_pyal(
     Returns
     -------
     np.ndarray, shape (n_total_bins,)
-        Log data resampled at every bin of ``pyal.concat_trials(session.pyal, ...)``.
+        Log data resampled at every bin of ``pyal.concat_trials(pyal_df, ...)``,
+        i.e. one value per bin across all remaining rows of ``pyal_df``.
         Bins outside the range of the log timestamps are filled with the nearest
-        edge value (``'nearest'``) or extrapolated linearly (``'linear'``).
+        edge value (``'nearest'``) or clamped by ``np.interp`` (``'linear'``).
 
     Raises
     ------
@@ -462,14 +469,14 @@ def resample_log_to_pyal(
         session = dataTools.bci_session(session)
 
     log_data, log_times = session.get_log_data(log_var)
-    bin_size = session.bin_size
+    bin_size = pyal_df["bin_size"].iloc[0]
     log_data = np.asarray(log_data, dtype=float)
     log_times = np.asarray(log_times, dtype=float)
 
     # Build absolute time of every bin (centre of each bin)
     bin_times = np.concatenate([
         (row["idx_trial_start"] + np.arange(row["trial_length"])) * bin_size + bin_size / 2
-        for _, row in session.pyal.iterrows()
+        for _, row in pyal_df.iterrows()
     ])
 
     if method == "nearest":
