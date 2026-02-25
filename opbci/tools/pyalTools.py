@@ -7,6 +7,8 @@ import pyaldata as pyal
 from sklearn.decomposition import PCA
 
 from ..config import defs
+from . import dataTools
+
 
 def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
     """ 
@@ -417,3 +419,65 @@ def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_fi
     data = np.stack([extracted_data[i + n_before : i + n_after + 1, :] for i in idx_good], axis=0)
         
     return data
+
+def resample_log_to_pyal(
+    session: str | dataTools.bci_session,
+    log_var: str,
+    method: str = "nearest",
+) -> np.ndarray:
+    """
+    Resample irregularly-sampled log data onto the regular pyaldata bin grid.
+
+    Parameters
+    ----------
+    session : str or dataTools.bci_session
+        Session identifier string or an already-loaded bci_session object.
+        If a string is given, the session is loaded automatically.
+    log_var : str
+        Name of the log variable to retrieve via ``session.get_log_data()``.
+        E.g. ``"cursor_value"``.
+    method : {'nearest', 'linear'}, optional
+        Interpolation strategy (default ``'nearest'``).
+        - ``'nearest'``: pick the log sample closest in time to each bin centre.
+        - ``'linear'``:  linearly interpolate between surrounding log samples.
+
+    Returns
+    -------
+    np.ndarray, shape (n_total_bins,)
+        Log data resampled at every bin of ``pyal.concat_trials(session.pyal, ...)``.
+        Bins outside the range of the log timestamps are filled with the nearest
+        edge value (``'nearest'``) or extrapolated linearly (``'linear'``).
+
+    Raises
+    ------
+    ValueError
+        If ``method`` is not ``'nearest'`` or ``'linear'``.
+    """
+    if isinstance(session, str):
+        session = dataTools.bci_session(session)
+
+    log_data, log_times = session.get_log_data(log_var)
+    bin_size = session.bin_size
+    log_data = np.asarray(log_data, dtype=float)
+    log_times = np.asarray(log_times, dtype=float)
+
+    # Build absolute time of every bin (centre of each bin)
+    bin_times = np.concatenate([
+        (row["idx_trial_start"] + np.arange(row["trial_length"])) * bin_size + bin_size / 2
+        for _, row in session.pyal.iterrows()
+    ])
+
+    if method == "nearest":
+        idx = np.searchsorted(log_times, bin_times)
+        idx = np.clip(idx, 1, len(log_times) - 1)
+        left = log_times[idx - 1]
+        right = log_times[idx]
+        choose_right = (bin_times - left) > (right - bin_times)
+        nearest_idx = np.where(choose_right, idx, idx - 1)
+        result = log_data[nearest_idx]
+    elif method == "linear":
+        result = np.interp(bin_times, log_times, log_data)
+    else:
+        raise ValueError(f"Unknown method '{method}'. Use 'nearest' or 'linear'.")
+
+    return result
