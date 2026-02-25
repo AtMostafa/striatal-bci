@@ -38,13 +38,13 @@ class bci_session:
         self.datetime = datetime.datetime.strptime(self.session[5:],'%Y_%m_%d_%H_%M')
         self._add_raw_paths()
         # Private attributes
-        self._df = None  # the log dataframe
-        self._pyal = None  # the pyaldata object
-        self._chmap = None  # the channel map
-        self._config = None # bci_config
-        self._hold_times = None  # the hold times
-        self._bin_size = None  # the bin size in seconds
-        self._prerec = None  # prerec in pyaldata format
+        self._df: pd.DataFrame | None = None  # the log dataframe
+        self._pyal: pd.DataFrame | None = None  # the pyaldata object
+        self._chmap: dict | None = None  # the channel map
+        self._config: dict[str, str] | None = None  # bci_config
+        self._hold_times: np.ndarray | None = None  # the hold times
+        self._bin_size: float | None = None  # the bin size in seconds
+        self._prerec: pd.DataFrame | None = None  # prerec in pyaldata format
         
     def __repr__(self):
         return f"bci_session({self.session_path})"
@@ -63,34 +63,37 @@ class bci_session:
         "log dataframe of the session"
         if self._df is None:
             self.load_logs()
+        assert self._df is not None
         return self._df
     
     @property
-    def pyal(self):
+    def pyal(self) -> pd.DataFrame:
         "pyaldata object of the session"
         if self._pyal is None:
-            self.load_pyal()
+            self._pyal = load_pyal_data(self.session_path)
         return self._pyal
     
     @property
-    def hold_times(self):
+    def hold_times(self) -> np.ndarray:
         "hold times of the session"
         if self._hold_times is None:
-            self._hold_times,_ = self.get_hold_times()
+            self._hold_times, _ = self.get_hold_times()
         return self._hold_times
     
     @property
-    def bin_size(self):
+    def bin_size(self) -> float:
         "bin_size of the session logs in seconds"
         if self._bin_size is None:
-            self.load_bin_size()
+            self._bin_size = int(self.config['BinSize']) / 1000
         return self._bin_size
     
     @property
-    def prerec(self):
+    def prerec(self) -> pd.DataFrame:
         "load prerec kilosorted data in pyaldata format"
         if self._prerec is None:
-            self.load_prerec()
+            prerec_path = self.session_path / (self.session + '_prerec')
+            self._prerec = pyal.load_pyaldata(prerec_path)
+            self._prerec = clean_prerec_pyal(self._prerec)
         return self._prerec
     
         
@@ -146,11 +149,10 @@ class bci_session:
         return getattr(self, clean_var+'_data'), getattr(self, clean_var+'_time')
 
     @property
-    def chmap(self):
+    def chmap(self) -> dict:
         "returns the channel map of the session"
-        if self._chmap is not None:
-            return self._chmap
-        self._chmap = logTools.load_channel_map(self.df)
+        if self._chmap is None:
+            self._chmap = logTools.load_channel_map(self.df)
         return self._chmap
 
     @property
