@@ -299,6 +299,7 @@ def do_pca(df, pca_dims = 10):
 
     return df
 
+
 def pyal_info(df):
     """
     This function will print useful information about the pyaldata dataframe
@@ -308,6 +309,7 @@ def pyal_info(df):
     """
     _= [print('Neurons in',col, ': ', df[col][0].shape[1]) for col in df.columns if col.endswith('spikes')]
     _= [print('Trials of', trial_name, ': ', np.sum(df['trial_name']==trial_name)) for trial_name in set(df['trial_name'])]
+
 
 def combine_neural_fields(df):
     """
@@ -346,6 +348,7 @@ def combine_neural_fields(df):
 
     return df
 
+
 def get_rates_full_session(df, spike_field, std=0.05):
     """
     This function will get the firing rate of all the trials concatenated. It will return a 2D array of shape (n_timepoints, n_neurons)
@@ -370,6 +373,7 @@ def get_rates_full_session(df, spike_field, std=0.05):
     rates = pyal.smoothing.smooth_data(spikes, win=win/np.sum(win), backend="convolve1d") / bin_size
     
     return rates    
+
 
 def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_field, only_rewarded=True, overlapping=True):
     '''
@@ -419,6 +423,7 @@ def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_fi
     data = np.stack([extracted_data[i + n_before : i + n_after + 1, :] for i in idx_good], axis=0)
         
     return data
+
 
 def resample_log_to_pyal(
     session: str | dataTools.bci_session,
