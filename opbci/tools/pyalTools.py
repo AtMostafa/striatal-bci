@@ -470,6 +470,9 @@ def resample_log_to_pyal(
     if isinstance(session, str):
         session = dataTools.bci_session(session)
 
+    if pyal_df["idx_trial_start"].isna().any():
+        raise ValueError("'idx_trial_start' has NaNs")
+
     log_data, log_times = session.get_log_data(log_var)
     bin_size = pyal_df["bin_size"].iloc[0]
     log_data = np.asarray(log_data, dtype=float)
