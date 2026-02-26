@@ -45,7 +45,7 @@ def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
 ################################################################################################
 
 
-def correct_changing_bci_channels(session, df) -> pd.DataFrame:
+def correct_changing_bci_channels(session, df) -> tuple[dataTools.bci_session, pd.DataFrame]:
     """correct for whether BCI channels are the same throughout the session. 
     if the BCI channels HAVE changed, all data before the last change is removed.
     """
