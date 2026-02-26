@@ -1,8 +1,6 @@
 import numpy as np
 import pyaldata as pyal
 
-rng = np.random.default_rng(np.random.SeedSequence(12345))
-
 _example = (
     "js2p0_tbytSpkHandJsTrj10msBin_WR38_052219_ss.p",
     "js2p0_tbytSpkHandJsTrj10msBin_WR40_081919_ss.p",
