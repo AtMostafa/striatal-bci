@@ -21,9 +21,17 @@ source .venv/bin/activate
 uv pip install -e .
 ```
 
+### Maintaining the environment
+
+Run `uv sync` to add/remove packages so the environment matches the versions specified in the `pyproject.toml`.
+
+Run `uv sync --upgrade` to also update everything to the latest versions compatible, including pulling from GitHub.
+
+Run `uv sync --upgrade-package pyaldata` to only update that specific package.
+
 ## Legacy conda setup
 Need to install another tool?  
-Add it to the `env.yml` file and run:
+Add it to the `.env.yml` file and run:
 
 ```bash
 conda env update -n opbci -f env.yml
