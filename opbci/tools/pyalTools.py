@@ -396,11 +396,13 @@ def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_fi
     n_before, n_after = int(t_before/df.bin_size[0]), int(t_after/df.bin_size[0])
     
     # Get absolute values for event with respect to session start
+    idx_trial_start = np.concatenate(([0], np.cumsum(np.array(df.trial_length))[:-1]))
+
     if only_rewarded:
-        idx_global_event = [df[event_name][trial] + df['idx_trial_start'][trial]
+        idx_global_event = [df[event_name][trial] + idx_trial_start[trial]
             for trial in range(len(df)) if df['reward'][trial]]
     else:
-        idx_global_event = [df[event_name][trial] + df['idx_trial_start'][trial]
+        idx_global_event = [df[event_name][trial] + idx_trial_start[trial]
             for trial in range(len(df))]    
     idx_global_event = np.concatenate(idx_global_event)
     
