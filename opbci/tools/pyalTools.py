@@ -473,9 +473,14 @@ def resample_log_to_pyal(
     log_data = np.asarray(log_data, dtype=float)
     log_times = np.asarray(log_times, dtype=float)
 
+    ref_field = next(
+        (c for c in pyal_df.columns if c.endswith("_rates") or c.endswith("_spikes")), None)
+
     # Build absolute time of every bin (centre of each bin)
     bin_times = np.concatenate([
-        (row["idx_trial_start"] + np.arange(row["trial_length"])) * bin_size + bin_size / 2
+        (row["idx_trial_start"] + np.arange(
+            row[ref_field].shape[0] if ref_field is not None else row["trial_length"]
+        )) * bin_size + bin_size / 2
         for _, row in pyal_df.iterrows()
     ])
 
