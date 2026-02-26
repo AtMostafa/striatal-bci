@@ -7,26 +7,26 @@ name = "opbci"
 version = "0.1.0"
 description = "Python package for the analysis of the decorrelation BCI project"
 requires-python = ">=3.13"  
-# dependencies = [
-#     "numpy",
-#     "notebook",
-#     "pandas",
-#     "scipy",
-#     "matplotlib",
-#     "tables",
-#     "xmltodict",
-#     "jupyterlab",
-#     "scikit-learn",
-#     "tqdm",
-#     "openpyxl",
-#     "marimo[lsp]",
-#     "ipympl",
-#     "ipywidgets",
-#     "opencv-python",
-#     "pypdf2",
-#     "pyaldata @ git+https://github.com/BeNeuroLab/pyaldata.git",
-#     "bnd @ git+https://github.com/BeNeuroLab/bnd.git",
-# ]
+dependencies = [
+    "numpy",
+    "notebook",
+    "pandas",
+    "scipy",
+    "matplotlib",
+    "tables",
+    "xmltodict",
+    "jupyterlab",
+    "scikit-learn",
+    "tqdm",
+    "openpyxl",
+    "marimo[lsp]",
+    "ipympl",
+    "ipywidgets",
+    "opencv-python",
+    "pypdf2",
+    "pyaldata @ git+https://github.com/BeNeuroLab/pyaldata.git",
+    "bnd @ git+https://github.com/BeNeuroLab/bnd.git",
+]
 
 [tool.setuptools.packages.find]
 where = ["."]  # Optional, defaults to "."
