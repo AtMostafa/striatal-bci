@@ -173,6 +173,7 @@ bci_session(name)             # Lazy-loads .pyal, .df (logs), .chmap, .config
 - Wrap session loops in `try/except` + `tqdm.write()` to skip bad sessions gracefully.
 - Save figures to `params.figPath` (= `opbci/pdfs/`) as PDF at 600 dpi.
 - Use `params.colors.color_cycle` for consistent plot colours.
+- **Never hardcode font specifics or any sizes** (e.g. `fontsize=8`, `figsize=(8,4)`). Rely on the global `matplotlib` rcParams set in `opbci/__init__.py` and `params.py` for consistent styling.
 
 ## Development Setup
 
