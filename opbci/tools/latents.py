@@ -7,7 +7,7 @@ from sklearn.decomposition import PCA
 
 from opbci import params
 from . import dataTools, frbciTools
-
+from ..config import defs
 
 def subspace_variance_fraction(X: np.ndarray, V: np.ndarray) -> float:
     """
@@ -116,15 +116,7 @@ def fit_cm_vs_random_pca(session: str | dataTools.bci_session,
     pca_cm = pyal.fit_dim_reduce_model(df_window, PCA(n_components, svd_solver='full'), pca_signal)
     n_trials_window = len(df_window)
 
-    # trial windows
-    def _epoch(trial):
-        if trial["catch"] is True:
-            return slice(0, trial['idx_catch_cursor_match'][0])
-        elif len(trial['idx_cursor_match']) > 0:
-            return slice(0, trial['idx_cursor_match'][0])
-        return slice(0, 0)
-
-    df_trial = pyal.restrict_to_interval(df, epoch_fun=_epoch)
+    df_trial = pyal.restrict_to_interval(df, epoch_fun=defs.trial_epoch)
     df_trial = df_trial[df_trial[pca_signal].apply(lambda x: x.shape[0]) > win_size]
 
     rand_idx = params.rng.choice(len(df_trial), size=n_trials_window, replace=False)
@@ -194,15 +186,7 @@ def compute_cm_vs_random_alignment(
     )
     n_trials_cm = len(df_cm)
 
-    # ── random trial windows (same size & count as CM windows) ──────────
-    def _epoch(trial):
-        if trial["catch"] is True:
-            return slice(0, trial['idx_catch_cursor_match'][0])
-        elif len(trial['idx_cursor_match']) > 0:
-            return slice(0, trial['idx_cursor_match'][0])
-        return slice(0, 0)
-
-    df_trial = pyal.restrict_to_interval(df, epoch_fun=_epoch)
+    df_trial = pyal.restrict_to_interval(df, epoch_fun=defs.trial_epoch)
     df_trial = df_trial[
         df_trial[pca_signal].apply(lambda x: x.shape[0]) > win_size
     ]
