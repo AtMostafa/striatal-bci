@@ -209,3 +209,7 @@ Dependencies: Python ≥ 3.13, numpy, pandas, scipy, scikit-learn, matplotlib, p
 - Some sessions have **mid-session BCI channel changes** handled by hardcoded corrections in `frbciTools.change_bci_channels()`.
 - Two separate seeded RNGs exist: `params.rng` (seed 54321) for general use and `defs.rng` (seed 12345) — use the appropriate one.
 - `defs.trial_epoch()` returns everything in a trial *up to* cursor match (not including post-match).
+- `defs.cm_timeseries(trial)` returns a boolean array marking the **cursor-match hold period** (`[idx_cursor_match, idx_reward)`) as `True`. Both events must be present; returns all-False otherwise. Use with `df.apply(defs.cm_timeseries, axis=1)`.
+- `defs.random_epoch(win_len)` is a **factory** — it returns an epoch function suitable for `pyal.restrict_to_interval(..., epoch_fun=defs.random_epoch(cm_win_len))`. It draws a uniformly random start position from `params.rng` so results are reproducible.
+- When classifying CM vs non-CM bins: **include all non-catch trials** (not just rewarded ones). Rewarded trials supply positive CM labels; non-rewarded trials (`reward == False`) contribute all-False rows and serve as additional negative examples. Filtering to `reward == False` only would leave zero positive examples.
+- `LogisticRegression(l1_ratio=...)` — `l1_ratio` only applies with `penalty='elasticnet'`; it is silently ignored with the default `penalty='l2'`. Omit it unless using elasticnet.
