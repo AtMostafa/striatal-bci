@@ -1,6 +1,8 @@
 import numpy as np
 import pyaldata as pyal
 
+from .. import params
+
 _example = (
     "js2p0_tbytSpkHandJsTrj10msBin_WR38_052219_ss.p",
     "js2p0_tbytSpkHandJsTrj10msBin_WR40_081919_ss.p",
@@ -26,6 +28,23 @@ def trial_epoch(trial):
         good_slice = slice(0, 0)
 
     return good_slice
+
+def random_epoch(win_len: int):
+    """Return an epoch function that selects a random window of fixed length within a trial.
+    win_len : int Window length in time bins.
+    Examples
+    --------
+    >>> df_trial = pyal.restrict_to_interval(df_trial, epoch_fun=epoch_fun, ignore_warnings=True)
+    """
+    def epoch_fun(trial):
+        """Return an epoch function that selects a random window of fixed length within a trial.
+        win_len : int Window length in time bins.
+        """
+        max_start = trial["trial_length"] - win_len
+        start = params.rng.integers(0, max_start + 1)
+        return slice(start, start + win_len)
+
+    return epoch_fun
 
 wide_cursor_match_win = pyal.generate_epoch_fun(
     start_point_name="idx_cursor_match",
