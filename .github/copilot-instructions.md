@@ -140,6 +140,24 @@ Returned by `frbciTools.frbci_preprocess(session)`. Typical shape: ~536 trials �
 - `pyal.concat_trials(df, field)` vertically stacks the 2-D arrays across all rows → shape `(sum_of_T, n_features)`
 - `pyalTools.resample_log_to_pyal(session, df, var)` resamples log data onto the bin grid using `idx_trial_start` for absolute timing
 
+#### Within-trial temporal structure (BCI task)
+
+Each trial row covers the full trial including all post-CM activity up to (but not including) the start of the next trial. The temporal layout within a single rewarded trial is:
+
+```
+bin:   0 ─────────── idx_cursor_match ─── idx_reward ─── trial_length
+state: [   trial / hold period        ][ CM hold ][ reward / ITI  ]
+```
+
+- **`[0, idx_cursor_match)`** — animal is working toward the BCI target (the "trial" or "hold" period). `defs.trial_epoch()` returns this slice.
+- **`[idx_cursor_match, idx_reward)`** — cursor is inside the target zone; the animal is holding for reward. This is the **cursor-match (CM) hold period**. `defs.cm_timeseries(trial)` marks these bins `True`.
+- **`[idx_reward, trial_length)`** — reward is delivered / ITI begins. No longer CM state.
+
+For **non-rewarded trials** (`reward == False`): `idx_cursor_match` may be present (animal briefly entered the zone) but `idx_reward` is absent, so the cursor exit time is unknown. `defs.cm_timeseries()` returns all-False for these trials — they contribute only negative examples to any classifier.
+
+> **Do not use `idx_reward` as the CM upper bound if you want to label CM bins as `True` right up to reward.**
+> **Do not use `trial_length` as the CM upper bound — bins after `idx_reward` belong to the reward/ITI period, not CM.**
+
 ## Neural Signal Naming (quick reference)
 
 | Field | Meaning |
