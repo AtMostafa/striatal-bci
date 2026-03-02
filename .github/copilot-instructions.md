@@ -213,3 +213,10 @@ Dependencies: Python ≥ 3.13, numpy, pandas, scipy, scikit-learn, matplotlib, p
 - `defs.random_epoch(win_len)` is a **factory** — it returns an epoch function suitable for `pyal.restrict_to_interval(..., epoch_fun=defs.random_epoch(cm_win_len))`. It draws a uniformly random start position from `params.rng` so results are reproducible.
 - When classifying CM vs non-CM bins: **include all non-catch trials** (not just rewarded ones). Rewarded trials supply positive CM labels; non-rewarded trials (`reward == False`) contribute all-False rows and serve as additional negative examples. Filtering to `reward == False` only would leave zero positive examples.
 - `LogisticRegression(l1_ratio=...)` — `l1_ratio` only applies with `penalty='elasticnet'`; it is silently ignored with the default `penalty='l2'`. Omit it unless using elasticnet.
+- **Three distinct bin sizes exist — never conflate them:**
+  | Source | How to access | Units | Typical value | Meaning |
+  |---|---|---|---|---|
+  | BCI config | `session.config['BinSize']` | ms (int) | e.g. 30 | Online BCI state-update interval |
+  | Session property | `session.bin_size` | seconds | e.g. 0.030 | Same as above, converted — the behavioral/log sampling rate |
+  | Pyaldata DataFrame | `df['bin_size'][0]` | seconds | 0.01 (raw) or `defs.BIN_SIZE` after `combine_time_bins` | Neural spike-count binning |
+  `session.bin_size` and `session.config['BinSize']` represent the same interval in different units. `df['bin_size'][0]` is the neural binning and is independent — use `defs.BIN_SIZE` as the canonical analysis bin after resampling.
