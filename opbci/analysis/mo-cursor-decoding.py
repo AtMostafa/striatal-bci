@@ -172,6 +172,102 @@ def _(profile):
 @app.cell
 def _(mo):
     mo.md(r"""
+    ## Decoding CM in M1 and Str
+    """)
+    return
+
+
+@app.cell
+def _(
+    LinearRegression,
+    cross_val_score,
+    dataTools,
+    frbciTools,
+    make_scorer,
+    pyal,
+    pyalTools,
+    root_mean_squared_error,
+    session_all,
+    tqdm,
+    warnings,
+):
+    warnings.filterwarnings("ignore")
+
+    m1_cm = []
+    str_cm = []
+    predictor_signal = 'notbci_pca'
+    cursor_model = LinearRegression()
+
+    for session_name in tqdm(session_all):
+        try:
+            session = dataTools.bci_session(session_name)
+            df = frbciTools.frbci_preprocess(session)
+            bci_area = frbciTools.get_bci_area(df, session.chmap['BCI'])
+
+            df_cursor = pyal.restrict_to_interval(
+                df,
+                start_point_name="idx_cursor_match",
+                rel_start=-int(1 / df["bin_size"][0]),
+                rel_end=int(0.1 / df["bin_size"][0])
+            )
+
+            X = pyal.concat_trials(df_cursor, predictor_signal)
+            Y = pyalTools.resample_log_to_pyal(session, df_cursor, "cursor_value")
+        
+            cursor_scores = cross_val_score(cursor_model, X, Y, scoring=make_scorer(root_mean_squared_error, greater_is_better=True), cv=10)
+
+            if 'cp' in bci_area.lower():
+                str_cm.append(cursor_scores.median())
+            elif 'm' in bci_area.lower():
+                m1_cm.append(cursor_scores.median())
+            else:
+                raise ValueError("Unknown BCI area")
+        except Exception as e:
+            tqdm.write(f"Error processing session {session_name}: {e}")
+            continue
+    return bci_area, m1_cm, predictor_signal, session, str_cm
+
+
+@app.cell
+def _(m1_cm, params, plt, predictor_signal, str_cm):
+    plt.close()
+
+    fig, ax = plt.subplots()
+    c_m1, c_str = params.colors.color_cycle[0], params.colors.color_cycle[1]
+    jitter_width = 0.1
+
+    vp = ax.violinplot([m1_cm, str_cm], positions=[1, 2], showmeans=True, showextrema=True)
+    for body, color in zip(vp['bodies'], [c_m1, c_str]):
+        body.set_facecolor(color)
+        body.set_edgecolor(color)
+        body.set_alpha(0.3)
+    vp['cmeans'].set_colors([c_m1, c_str])
+    vp['cmins'].set_colors([c_m1, c_str])
+    vp['cmaxes'].set_colors([c_m1, c_str])
+    vp['cbars'].set_colors([c_m1, c_str])
+
+    jit_m1 = 1 + params.rng.uniform(-jitter_width, jitter_width, len(m1_cm))
+    jit_str = 2 + params.rng.uniform(-jitter_width, jitter_width, len(str_cm))
+    ax.scatter(jit_m1, m1_cm, color=c_m1, zorder=3, label=f'M1 BCI (n={len(m1_cm)})')
+    ax.scatter(jit_str, str_cm, color=c_str, zorder=3, label=f'Str BCI (n={len(str_cm)})')
+
+    ax.set_xticks([1, 2])
+    ax.set_xticklabels(['M1 BCI', 'Striatum BCI'])
+    ax.set_ylabel('RMSE')
+    ax.set_title(f'Cursor value decoding: {predictor_signal} → cursor_value')
+    ax.legend()
+
+    plt.tight_layout()
+    plt.savefig(params.figPath / "cursor value decoding - m1 vs str cursor match data.pdf", dpi=600)
+    plt.show()
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## Decoding cursor CM from baseline decoder
+
     Decoding online cursor value, correcting for similar trial and CM data
     """)
     return
@@ -251,7 +347,6 @@ def _(
         except Exception as e:
             tqdm.write(f"Error processing session {session_name}: {e}")
             continue
-
     return (
         bci_area,
         df_cm,
