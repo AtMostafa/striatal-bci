@@ -10,9 +10,7 @@
     // },
     // "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python"
 
-    // Workaround: marimo extension's language server crashes on hover over SSH remote
-    // See https://github.com/marimo-team/vscode-marimo/issues — cell URI resolution fails
-    "[mo-python]": {
-        "editor.hover.enabled": "off"
-    }
+    // Workaround: marimo's LSP crashes on hover over SSH remote (cell URI resolution fails).
+    // This disables marimo's language server and falls back to Pylance for completions/hover.
+    "marimo.disableManagedLanguageFeatures": true
 }
