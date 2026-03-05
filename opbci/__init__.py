@@ -14,7 +14,8 @@ from .tools import (
     motionTools,
     bciSimTools,
     frbciTools,
-    latents
+    latents,
+    subspaces
 )
 
 __all__ = [
@@ -33,7 +34,8 @@ __all__ = [
     "motionTools",
     "bciSimTools",
     "frbciTools",
-    "latents"
+    "latents",
+    "subspaces"
 ]
 
 from cycler import cycler

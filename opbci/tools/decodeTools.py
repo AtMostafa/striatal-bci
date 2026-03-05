@@ -1,4 +1,3 @@
-import params
 import os
 import numpy as np
 import matplotlib as mpl
@@ -6,16 +5,19 @@ from scipy.stats import wilcoxon
 import pickle
 from tqdm import tqdm
 from sklearn.model_selection import KFold, cross_val_score
-from tools import lstm
 from sklearn.naive_bayes import GaussianNB
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 from sklearn.base import BaseEstimator
 
-from tools import dataTools as dt
-from tools import similarity
-from tools import utilityTools as utility
+from .. import params
+from ..config import defs
+from . import dataTools as dt
+from . import similarity
+from . import utilityTools as utility
+# from . import lstm
 
+monkey_defs = mouse_defs = defs
 
 class ReducedRankRegressor(BaseEstimator):
     """
