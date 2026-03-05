@@ -15,8 +15,6 @@ def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
     
     session,df0 = correct_changing_bci_channels(session, df0)
     
-    df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "cp_rates", "cp_pca")
-    df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "mop_rates", "mop_pca")
     df0 = pyal.select_trials(df0, f"trial_length > {1 / df0["bin_size"][0]}")
 
     bci_ch_list = session.chmap['BCI']
@@ -36,7 +34,10 @@ def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
     if bci_area == 'cp':
         df0['dls_notbci_rates'] = df0['cp_rates'].apply(lambda row: row[:,np.logical_and(dls_mask,np.logical_not(bci_ch_mask))])
     
-    df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "notbci_rates", "notbci_pca")
+    if isinstance(pca_dims, int) and pca_dims > 1:
+        df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "cp_rates", "cp_pca")
+        df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "mop_rates", "mop_pca")
+        df0 = pyal.dim_reduce(df0, PCA(pca_dims, svd_solver='full'), "notbci_rates", "notbci_pca")
     return df0
 
 
