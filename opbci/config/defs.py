@@ -46,6 +46,21 @@ def trial_epoch(trial):
 
     return good_slice
 
+def clean_trial_epoch(trial):
+    """Epoch function returning a slice from trial start up to **1 s** before cursor match.
+    Returns an empty slice when cursor-match is absent or occurs within the first
+    second of the trial.
+    """
+    offset = int(1.0 / trial['bin_size']) 
+    if trial["catch"] is True:
+        end = trial['idx_catch_cursor_match'][0] - offset if len(trial['idx_catch_cursor_match']) > 0 else 0
+    elif len(trial['idx_cursor_match']) > 0:
+        end = trial['idx_cursor_match'][0] - offset
+    else:
+        end = 0
+    return slice(0, max(0, end))
+
+
 def random_epoch(win_len: int):
     """Return an epoch function that selects a random window of fixed length within a trial.
     win_len : int Window length in time bins.
