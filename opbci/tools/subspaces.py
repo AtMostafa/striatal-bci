@@ -2,152 +2,249 @@
 Martin's Module about communication subspaces
 """
 
-from matplotlib import pyplot as plt
 import numpy as np
-from scipy import sparse
+from tqdm import tqdm, trange
 import scipy
-from scipy.linalg import null_space, orth
-from sklearn.metrics import r2_score, make_scorer
-from sklearn.model_selection import cross_val_score
-from sklearn.decomposition import PCA
+from sklearn.model_selection import KFold, cross_val_score
 
 from .decodeTools import ReducedRankRegressor
 
 
-def compute_pca(arr, n_components=None):
-    """Computes pca on array
-
-    Args:
-        arr (np.ndarray): Observations x features array
-        n_components (int, optional): Number of component to use. Defaults to None.
-
-    Returns:
-        sklearn.PCA: PCA model
+def compute_private_shared_subspaces(
+    td,
+    signal_x,
+    signal_y,
+    ranks=np.arange(2, 40, step=2),
+    rank=10,
+    fit_rank=True,
+    n_iter=8,
+):
     """
-    if n_components is None:
-        n_components = arr.shape[1]
-    model = PCA(n_components=n_components, svd_solver="full")
-    model.fit(arr)
-    return model
+    Decompose the activity of area A (signal_x) into a shared subspace
+    (potent: directions that drive area B) and a private subspace (null:
+    directions orthogonal to the communication subspace), using Reduced
+    Rank Regression followed by iterative null-space refinement.
+
+    Parameters
+    ----------
+    td : pd.DataFrame
+        Trial data in pyaldata format. Each row is a trial; time-varying
+        signals are stored as 2-D arrays of shape (n_time, n_features).
+    signal_x : str
+        Column name of the source area signal (area A), shape (n_time, n_x).
+    signal_y : str
+        Column name of the target area signal (area B), shape (n_time, n_y).
+    ranks : array-like, optional
+        Candidate ranks to search over when fit_rank=True.
+    rank : int, optional
+        Default/initial rank used when fit_rank=False, or as the starting
+        rank for the iterative null-space refinement.
+    fit_rank : bool, optional
+        Whether to select the optimal rank by cross-validation on the first
+        iteration. Subsequent null-space iterations always use fit_rank=False.
+    n_iter : int, optional
+        Maximum number of iterations to further remove shared signal from
+        the null subspace. Stops early if R² drops below zero.
+
+    Returns
+    -------
+    td : pd.DataFrame
+        Input DataFrame with two new columns added:
+        - ``'{signal_x}_null_{signal_y}'``  : projections of signal_x onto
+          the private subspace (n_time, n_private_dims) per trial.
+        - ``'{signal_x}_potent_{signal_y}'``: projections of signal_x onto
+          the shared subspace (n_time, n_shared_dims) per trial.
+    emb_null : np.ndarray, shape (n_x, n_private_dims)
+        Basis vectors of the final private subspace of area A.
+    emb_potent : np.ndarray, shape (n_x, n_shared_dims)
+        Basis vectors of the shared (potent) subspace of area A.
+    opt_rank : int
+        Optimal rank selected by cross-validation (or the supplied default).
+    """
+    null_field = f"{signal_x}_null_{signal_y}"
+    potent_field = f"{signal_x}_potent_{signal_y}"
+
+    # --- initial decomposition ---
+    r2, opt_rank = cross_val_semedo_rrr_td(
+        td, signal_x, signal_y, ranks, rank=rank, fit_rank=fit_rank
+    )
+    comm_model = ReducedRankCommSubspace(rank=opt_rank)
+    emb_null, _ = compute_embedding_on_td(td, signal_x, signal_y, comm_model, null=True)
+    emb_potent, _ = compute_embedding_on_td(
+        td, signal_x, signal_y, comm_model, null=False
+    )
+    td = project_signal(td, emb_null, signal_x, null_field)  # private
+    td = project_signal(td, emb_potent, signal_x, potent_field)  # shared
+
+    # --- iterative refinement: remove residual shared signal from null ---
+    current_null = null_field
+    for i in trange(n_iter):
+        r2, opt_rank = cross_val_semedo_rrr_td(
+            td, current_null, signal_y, ranks, rank=opt_rank, fit_rank=False
+        )
+
+        if (r2.mean() - r2.std()) <= 0:
+            tqdm.write(f"Iteration {i + 1}: R² below zero, stopping refinement.")
+            break
+        comm_model = ReducedRankCommSubspace(rank=opt_rank)
+        emb_null, _ = compute_embedding_on_td(
+            td, current_null, signal_y, comm_model, null=True
+        )
+        td = project_signal(td, emb_null, current_null, current_null)
+
+    return td, emb_null, emb_potent, opt_rank
 
 
-def compute_rrr_between_areas_td(td, origin_signal, target_signal, rank, scorer):
+def cross_val_semedo_rrr_td(
+    td,
+    signal_x,
+    signal_y,
+    target_rank,
+    alpha=100,
+    cv=KFold(5, shuffle=False),
+    fit_rank=False,
+    rank=10,
+):
+    X = np.concatenate(td[signal_x].values)
+    y = np.concatenate(td[signal_y].values)[:, :target_rank]
+    r2, opt_rank = cross_val_semedo_rrr(
+        X, y, alpha, fit_rank=fit_rank, default_rank=rank, cv=cv
+    )
+    return r2, opt_rank
+    # print(r2.mean(), opt_rank)
+
+
+def cross_val_semedo_rrr(
+    X,
+    y,
+    alpha=0,
+    cv=KFold(5, shuffle=False),
+    fit_rank=False,
+    ranks=np.arange(2, 40, step=2),
+    default_rank=10,
+    default_scorer="explained_variance",
+):
+    mask = ~np.isnan(X).any(axis=1) & ~np.isnan(y).any(axis=1)
+
+    # Apply mask
+    X = X[mask]
+    y = y[mask]
+    if fit_rank:
+        cv_scores = [
+            cross_val_score(
+                ReducedRankRegressor(rank, alpha),
+                X,
+                y,
+                cv=cv,
+                scoring=default_scorer,
+            )
+            for rank in tqdm(ranks)
+        ]
+
+        opt_rank = get_opt_rank(ranks, cv_scores)
+    else:
+        opt_rank = default_rank
+
     r2 = cross_val_score(
-        ReducedRankRegressor(rank=rank, reg=100),
-        np.concatenate(td[origin_signal].values),
-        np.concatenate(td[target_signal].values)[:, :rank],
-        cv=5,
-        scoring=scorer,
+        ReducedRankRegressor(rank=opt_rank),
+        X,
+        y,
+        cv=cv,
+        scoring=default_scorer,
     )
-    return r2
+
+    return r2, opt_rank
 
 
-def publicise_signal_td(
-    td_,
-    origin_signal,
-    target_signal,
-    rank,
-    window_emb=(0, 500),
-    scorer=make_scorer(r2_score, multioutput="variance_weighted"),
+def get_opt_rank(rank_list, cv_scores):
+    """
+    Calculate the optimal rank from cross-validation scores
+    using the method in Semedo 2019
+
+    "To find the optimal dimensionality for the RRR model (the value of m),
+    we used 10-fold cross-validation and found the smallest number of dimensions
+    for which predictive performance was within one SEM of the peak performance."
+        - Semedo 2019
+
+    Parameters
+    ----------
+    rank_list : list or 1D array
+        list of ranks that produced the cv_scores
+    cv_scores : n_rank x n_folds matrix or list of 1D arrays of length n_folds
+        cross-validation scores for the different ranks
+
+    Returns
+    -------
+    optimal rank
+    """
+    if isinstance(cv_scores, list):
+        cv_scores = np.stack(cv_scores)
+
+    assert cv_scores.ndim == 2
+    assert np.shape(cv_scores)[0] == len(rank_list)
+
+    cv_means = cv_scores.mean(axis=1)
+    max_ind = np.argmax(cv_means)
+    max_val = np.max(cv_means)
+    max_sem = scipy.stats.sem(cv_scores[max_ind, :])
+
+    # see which elements are within 1 SEM of the max score
+    mask = cv_means > (max_val - max_sem)
+
+    # sort in ascending order and take the largest alpha ~ simplest model
+    return np.min(rank_list[mask])
+
+
+def variance_in_subspace_df(df, signal, W):
+    return variance_in_subspace(np.concatenate(df[signal].values), W)
+
+
+def variance_in_subspace(X, W):
+    """
+    Variance in a given subspace
+
+    Parameters
+    ----------
+    X : 2D np.ndarray
+        n_samples x n_features data array
+    W : 2D np.ndarray
+        n_features x n_components projection matrix
+
+    Returns
+    -------
+    variance in the subspace
+    """
+    # Assume W is orthogonal
+    W_norm = W / np.linalg.norm(W, axis=0)
+    return np.trace(W_norm.T @ np.cov(X.T) @ W_norm)
+
+
+def compute_embedding_on_arrs(arr_a, arr_b, model, null=False):
+
+    model.fit(arr_a, arr_b)
+    if null:
+        W = scipy.linalg.null_space(model.coef_.T)
+    else:
+        W = scipy.linalg.orth(model.coef_.T)
+
+    return W
+
+
+def compute_embedding_on_trials(td_arr_a, td_arr_b, model, null=False):
+    """Here im assuming td_arr_a has shape n_trials, n_time, n_features"""
+    arr_a = td_arr_a.reshape(-1, td_arr_a.shape[-1])
+    arr_b = td_arr_b.reshape(-1, td_arr_b.shape[-1])
+    return compute_embedding_on_arrs(arr_a, arr_b, model, null)
+
+
+def compute_embedding_on_td(
+    td, signal_x, signal_y, model, window=(200, 450), null=False
 ):
-    td = td_.copy()
-    td[f"{origin_signal}_potent_{target_signal}"] = td[origin_signal]
-
-    ##### compute private subspace ######
-    emb = compute_embedding(
-        td,
-        f"{origin_signal}_potent_{target_signal}",
-        target_signal,
-        (window_emb[0], window_emb[-1]),
-        ReducedRankCommSubspace(rank=rank),
-        null=False,
-    )
-    td = project_signal(
-        td,
-        emb,
-        f"{origin_signal}_potent_{target_signal}",
-        f"{origin_signal}_potent_{target_signal}",
-    )
-
-    dim_potent = np.stack(td[f"{origin_signal}_potent_{target_signal}"].values).shape[-1]
-    var = variance_in_subspace(
-        np.concatenate(td[f"{origin_signal}_potent_{target_signal}"].values),
-        np.eye(dim_potent),
-    )
-    return td, var
-
-
-def privatise_signal_td(
-    td_,
-    n_iter,
-    origin_signal,
-    target_signal,
-    rank,
-    window_emb=(0, 500),
-    scorer=make_scorer(r2_score, multioutput="variance_weighted"),
-    diagnostics=False,
-):
-    td = td_.copy()
-    td[f"{origin_signal}_null_{target_signal}"] = td[origin_signal]
-
-    if diagnostics:
-        r2s, vars = [], []
-        dim_origin_signal = np.stack(td[origin_signal].values).shape[-1]
-        r2 = compute_rrr_between_areas_td(
-            td, origin_signal, target_signal, rank, scorer
-        )
-        var = variance_in_subspace(
-            np.concatenate(td[origin_signal].values), np.eye(dim_origin_signal)
-        )
-        r2s.append(r2)
-        vars.append(var)
-
-    ##### compute private subspace ######
-    for i in range(n_iter):
-        emb = compute_embedding(
-            td,
-            f"{origin_signal}_null_{target_signal}",
-            target_signal,
-            (window_emb[0], window_emb[-1]),
-            ReducedRankCommSubspace(rank=rank),
-            null=True,
-        )
-        td = project_signal(
-            td,
-            emb,
-            f"{origin_signal}_null_{target_signal}",
-            f"{origin_signal}_null_{target_signal}",
-        )
-
-        if diagnostics:
-            dim_null = np.stack(
-                td[f"{origin_signal}_null_{target_signal}"].values
-            ).shape[-1]
-            r2 = compute_rrr_between_areas_td(
-                td, f"{origin_signal}_null_{target_signal}", target_signal, rank, scorer
-            )
-            var = variance_in_subspace(
-                np.concatenate(td[f"{origin_signal}_null_{target_signal}"].values),
-                np.eye(dim_null),
-            )
-            r2s.append(r2)
-            vars.append(var)
-
-    if diagnostics:
-        r2s, vars = np.array(r2s), np.array(vars)
-        fig, ax = plt.subplots(1, 2)
-        plt.suptitle(f"Removing {origin_signal} activity predictive of {target_signal}")
-        ax[0].errorbar(range(n_iter + 1), r2s.mean(-1), yerr=r2s.std(-1), fmt="o-")
-        ax[0].set_ylim(-0.1, 0.4)
-        ax[0].axhline(0, color="r", linestyle="dashed")
-        ax[0].set_xlabel("Iterations")
-        ax[0].set_ylabel("R2")
-        ax[1].errorbar(range(n_iter + 1), np.array(vars), fmt="o-")
-        ax[1].set_xlabel("Iterations")
-        ax[1].set_ylabel("Variance")
-        plt.tight_layout()
-
-    return td, vars[-1]
+    """Here td_arr_a has shape (n_trials, n_time, n_features"""
+    td_arr_a = np.stack(td[signal_x].values)[:, window[0] : window[1], :]
+    td_arr_b = np.stack(td[signal_y].values)[:, window[0] : window[1], :]
+    emb = compute_embedding_on_trials(td_arr_a, td_arr_b, model, null)
+    return emb, variance_in_subspace_df(td, signal_x, emb)
 
 
 def project_signal(trial_data_, W, signal, out_fieldname):
@@ -172,108 +269,7 @@ def project_signal(trial_data_, W, signal, out_fieldname):
     """
     trial_data = trial_data_.copy()
     trial_data[out_fieldname] = [s @ W for s in trial_data[signal].values]
-
     return trial_data
-
-
-def get_output_null_projector(regressor, var_X=None):
-    """
-    Matrix that projects input data into the regressor's output-null subspace
-
-    Parameters
-    ----------
-    regressor : sklearn.base.BaseEstimator
-        fitted (linear) regressor
-    var_X : np.array, optional
-        if supplied, rotate the subspace axes according to
-        explained variance in this array
-
-    Returns
-    -------
-    projection matrix : np.ndarray
-    """
-    coef = regressor.coef_.copy()
-    if coef.ndim == 1:
-        coef = np.expand_dims(coef, 0)
-
-    W = null_space(coef)
-    if var_X is None:
-        return W
-    else:
-        return  # rotate_by_var(W, var_X)
-
-
-def get_output_potent_projector(regressor, var_X=None):
-    """
-    Get matrix that projects input data into the regressor's potent subspace
-
-    Parameters
-    ----------
-    regressor : sklearn.base.BaseEstimator
-        fitted (linear) regressor
-    var_X : np.array, optional
-        if supplied, rotate the subspace axes according to
-        explained variance in this array
-
-    Returns
-    -------
-    projection matrix : np.ndarray
-    """
-    W = orth(regressor.coef_.T)
-    if var_X is None:
-        return W
-    else:
-        return  # rotate_by_var(W, var_X)
-
-
-def variance_across_arrays_in_subspace(arrs, W):
-    """
-    Returns variance across trials and summed across components
-    """
-    return np.sum(np.var(np.stack([arr @ W for arr in arrs], axis=-1), axis=-1), axis=1)
-
-
-def variance_in_subspace_df(df, signal, W):
-    return variance_across_arrays_in_subspace(df[signal].values, W)
-
-
-def variance_in_subspace(X, W):
-    """
-    Variance in a given subspace
-
-    Parameters
-    ----------
-    X : 2D np.ndarray
-        n_samples x n_features data array
-    W : 2D np.ndarray
-        n_features x n_components projection matrix
-
-    Returns
-    -------
-    variance in the subspace
-    """
-    # Assume W is orthogonal
-    W_norm = W / np.linalg.norm(W, axis=0)
-    return np.trace(W_norm.T @ np.cov(X.T) @ W_norm)
-
-
-def variance_in_dims(X, W):
-    """
-    Variance in each dimension of a given subspace
-
-    Parameters
-    ----------
-    X : 2D np.ndarray
-        n_samples x n_features data array
-    W : 2D np.ndarray
-        n_features x n_components projection matrix
-
-    Returns
-    -------
-    np.array with the variance in the each dimension
-    """
-    W_norm = W / np.linalg.norm(W, axis=0)
-    return np.diag(W_norm.T @ np.cov(X.T) @ W_norm)
 
 
 class ReducedRankCommSubspace:
@@ -299,6 +295,8 @@ class ReducedRankCommSubspace:
     def fit(self, _X, _Y):
         """
         Fit reduced rank regressor to data.
+        Here you are asking: Which dirctions of X have the largest structured changes on Y
+        The projector matrix is orthogonal.
 
         Parameters
         ----------
@@ -322,80 +320,15 @@ class ReducedRankCommSubspace:
         X = _X - self.mean_input
         Y = _Y - self.mean_output
 
-        CXX_inv = np.linalg.pinv((X.T @ X) + self.reg * sparse.eye(X.shape[1]))
+        CXX_inv = np.linalg.pinv((X.T @ X) + self.reg * scipy.sparse.eye(X.shape[1]))
         CXY = X.T @ Y
         W = CXX_inv @ CXY
         U, _S, _V = np.linalg.svd(W)
 
         self.Uw = U[:, : self.rank]
         self.projector_mx = self.Uw @ self.Uw.T
-
-        # Here you are asking: Which dirctions of X have the largest structured changes on Y
-        # The projector matrix is orthogonal.
-        # print(self.projector_mx.shape)
-
         return
 
     @property
     def coef_(self):
         return self.projector_mx.T
-
-
-def compute_embedding_on_arr(arrx, arry, model):
-    model.fit(arrx, arry)
-    W = scipy.linalg.orth(model.coef_.T)
-    return W
-
-
-def compute_embedding(
-    td, signal_x, signal_y, time_bin_window, model, k=None, null=False
-):
-
-    X = np.stack(td[signal_x].values)
-    _, _, n_feat_in = X.shape
-
-    # Slice time window and reshape
-    X = X[:, time_bin_window[0] : time_bin_window[1], :]
-    X = X.reshape(-1, n_feat_in)
-
-    if model == "pca":
-        pca_model = compute_pca(X, n_components=k)
-        W = pca_model.components_.T
-    else:
-        if isinstance(signal_y, list):
-            ys = []
-            for col in signal_y:
-                a = np.stack(td[col].values)  # (trials, T) or (trials, T, F)
-                if a.ndim == 2:
-                    a = a[..., None]
-                ys.append(a)
-            y = np.concatenate(ys, axis=-1)
-        else:
-            y = np.stack(td[signal_y].values)
-        _, _, n_feat_out = y.shape
-        y = y[:, time_bin_window[0] : time_bin_window[1], :]
-        y = y.reshape(-1, n_feat_out)
-
-        model.fit(X, y)
-        if not null:
-            W = scipy.linalg.orth(model.coef_.T)
-        else:
-            W = scipy.linalg.null_space(model.coef_.T)
-
-    return W
-
-
-def compute_overlap_between_subspaces(emb_a, emb_b):
-
-    angles = scipy.linalg.subspace_angles(emb_a, emb_b)
-
-    # Same dimension
-    if emb_a.shape[-1] == emb_b.shape[-1]:
-        overlap = np.mean(np.cos(angles) ** 2)
-
-    # Different dimension
-    else:
-        min_d = np.min([emb_a.shape[-1], emb_b.shape[-1]])
-        overlap = (1 / min_d) * np.sum(np.cos(angles) ** 2)
-
-    return overlap
