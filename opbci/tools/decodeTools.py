@@ -14,11 +14,9 @@ from scipy import sparse
 from sklearn.base import BaseEstimator
 
 from tools import dataTools as dt
-from tools import corrTools as ct
 from tools import similarity as cca
 from tools import utilityTools as utility
-monkey_defs = params.monkey_defs
-mouse_defs = params.mouse_defs
+
 
 
 class ReducedRankRegressorBence(BaseEstimator):
