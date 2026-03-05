@@ -127,6 +127,11 @@ def rrr(X: np.ndarray,
     """
     assert X.shape[0] == Y.shape[0], \
         "Number of samples must match between X and Y"
+
+    # Center the variables
+    X = X - np.mean(X, 0)
+    Y = Y - np.mean(Y, 0)
+
     U,s,V = np.linalg.svd(X, full_matrices=False)
     B = V.T @ np.diag(s/(s**2 + alpha*X.shape[0])) @ U.T @ Y
     U,s,V = np.linalg.svd(X@B, full_matrices=False)
