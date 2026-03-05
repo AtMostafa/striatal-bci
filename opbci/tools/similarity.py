@@ -108,6 +108,7 @@ def rrr(X: np.ndarray,
 ) -> tuple[np.ndarray,]:
     """Reduced Rank Regression
     Based on https://rss.onlinelibrary.wiley.com/doi/10.1111/rssc.12494
+    Predictions of Y from X: Y* = X @ w @ v.T
     
     Args:
         X , Y (np.ndarray): Data matrices, of the same first dimension

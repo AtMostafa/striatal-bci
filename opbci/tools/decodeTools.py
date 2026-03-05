@@ -10,16 +10,14 @@ from tools import lstm
 from sklearn.naive_bayes import GaussianNB
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
-from scipy import sparse
 from sklearn.base import BaseEstimator
 
 from tools import dataTools as dt
-from tools import similarity as cca
+from tools import similarity
 from tools import utilityTools as utility
 
 
-
-class ReducedRankRegressorBence(BaseEstimator):
+class ReducedRankRegressor(BaseEstimator):
     """
     Reduced Rank Regressor (linear 'bottlenecking' or 'multitask learning')
 
@@ -37,7 +35,6 @@ class ReducedRankRegressorBence(BaseEstimator):
         self.reg = reg if reg is not None else 0
 
     def __str__(self):
-
         return "Reduced Rank Regressor (rank = {})".format(self.rank)
 
     def fit(self, _X, _Y):
@@ -67,16 +64,8 @@ class ReducedRankRegressorBence(BaseEstimator):
         X = _X - self.mean_input
         Y = _Y - self.mean_output
 
-        CXX_inv = np.linalg.pinv((X.T @ X) + self.reg * sparse.eye(X.shape[1]))
-        CXY = X.T @ Y
-        _U, _S, V = np.linalg.svd(CXY.T @ (CXX_inv @ CXY), full_matrices=False)
-        self.W = V[0 : self.rank, :].T
-        self.A = (CXX_inv @ (CXY @ self.W)).T
-
-        # Here we are asking: “Which combinations of Y are most predictable from X
-        # This is not making a subspace, the matrix is not orthogonal
-
-        self.projector_mx = self.A.T @ self.W.T
+        w, v, *_ = similarity.rrr(X, Y, rank=self.rank, alpha=self.reg, fullReturn=True)
+        self.projector_mx = w @ v.T
 
         return self
 
@@ -99,6 +88,10 @@ class ReducedRankRegressorBence(BaseEstimator):
 
     @property
     def coef_(self):
+        """Coefficient matrix of shape (n_target_features, n_features).
+        Transpose of projector_mx, which is (n_features, n_target_features) = w @ v.T
+        where w is (n_features, rank) and v is (n_target_features, rank).
+        """
         return self.projector_mx.T
 
 
@@ -149,7 +142,7 @@ def monkey_target_decoding(allDFs, epoch, area):
             X2 = AllData2.reshape((-1,n_comp))
 
             # aligned ###
-            *_,U,V = cca.canoncorr(X1, X2, fullReturn=True)
+            *_,U,V = similarity.canoncorr(X1, X2, fullReturn=True)
             U = U.reshape((-1,n_comp*n_time))
             V = V.reshape((-1,n_comp*n_time))
             AllTar = np.repeat(np.arange(defs.n_targets),n_trial)
@@ -237,7 +230,7 @@ def across_animal_decoding(df1, df2, defs, epoch, area, n_components, custom_r2_
     AllVel2 = AllVel2.reshape((-1,n_time,defs.output_dims))
 
     # train the aligned ###
-    *_,U,V = cca.canoncorr(X1, X2, fullReturn=True)
+    *_,U,V = similarity.canoncorr(X1, X2, fullReturn=True)
     U = U.reshape((-1,n_time,n_comp))
     V = V.reshape((-1,n_time,n_comp))
     X1 = X1.reshape((-1,n_time,n_comp))

@@ -11,7 +11,7 @@ from sklearn.metrics import r2_score, make_scorer
 from sklearn.model_selection import cross_val_score
 from sklearn.decomposition import PCA
 
-from .decodeTools import ReducedRankRegressorBence
+from .decodeTools import ReducedRankRegressor
 
 
 def compute_pca(arr, n_components=None):
@@ -33,7 +33,7 @@ def compute_pca(arr, n_components=None):
 
 def compute_rrr_between_areas_td(td, origin_signal, target_signal, rank, scorer):
     r2 = cross_val_score(
-        ReducedRankRegressorBence(rank=rank, reg=100),
+        ReducedRankRegressor(rank=rank, reg=100),
         np.concatenate(td[origin_signal].values),
         np.concatenate(td[target_signal].values)[:, :rank],
         cv=5,
