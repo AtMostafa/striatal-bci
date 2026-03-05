@@ -24,7 +24,7 @@ dependencies = [
     "ipywidgets",
     "opencv-python",
     "pypdf2",
-    "pyaldata @ git+https://github.com/BeNeuroLab/pyaldata.git",
+    "pyaldata @ git+https://github.com/BeNeuroLab/pyaldata.git@AI-refactor",
     "bnd @ git+https://github.com/BeNeuroLab/bnd.git",
 ]
 
