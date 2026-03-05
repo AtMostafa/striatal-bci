@@ -1638,7 +1638,7 @@ requires-dist = [
     { name = "opencv-python" },
     { name = "openpyxl" },
     { name = "pandas" },
-    { name = "pyaldata", git = "https://github.com/BeNeuroLab/pyaldata.git" },
+    { name = "pyaldata", git = "https://github.com/BeNeuroLab/pyaldata.git?rev=AI-refactor" },
     { name = "pypdf2" },
     { name = "scikit-learn" },
     { name = "scipy" },
@@ -1919,7 +1919,7 @@ wheels = [
 [[package]]
 name = "pyaldata"
 version = "0.2.0"
-source = { git = "https://github.com/BeNeuroLab/pyaldata.git#5db19a51eab549e19c03728958b313bec00d7db7" }
+source = { git = "https://github.com/BeNeuroLab/pyaldata.git?rev=AI-refactor#e50d5b0d1871ca1ee05bd5a8bbe07fddb3c97586" }
 dependencies = [
     { name = "mat73" },
     { name = "numpy" },
