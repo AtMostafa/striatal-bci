@@ -93,7 +93,9 @@ def privatise_signal_td(
     if diagnostics:
         r2s, vars = [], []
         dim_origin_signal = np.stack(td[origin_signal].values).shape[-1]
-        r2 = compute_rrr_between_areas_td(td, origin_signal, target_signal, rank, scorer)
+        r2 = compute_rrr_between_areas_td(
+            td, origin_signal, target_signal, rank, scorer
+        )
         var = variance_in_subspace(
             np.concatenate(td[origin_signal].values), np.eye(dim_origin_signal)
         )
@@ -118,7 +120,9 @@ def privatise_signal_td(
         )
 
         if diagnostics:
-            dim_null = np.stack(td[f"{origin_signal}_null_{target_signal}"].values).shape[-1]
+            dim_null = np.stack(
+                td[f"{origin_signal}_null_{target_signal}"].values
+            ).shape[-1]
             r2 = compute_rrr_between_areas_td(
                 td, f"{origin_signal}_null_{target_signal}", target_signal, rank, scorer
             )
@@ -343,7 +347,9 @@ def compute_embedding_on_arr(arrx, arry, model):
     return W
 
 
-def compute_embedding(td, signal_x, signal_y, time_bin_window, model, k=None, null=False):
+def compute_embedding(
+    td, signal_x, signal_y, time_bin_window, model, k=None, null=False
+):
 
     X = np.stack(td[signal_x].values)
     _, _, n_feat_in = X.shape
