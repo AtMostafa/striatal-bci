@@ -9,15 +9,31 @@ import scipy
 from scipy.linalg import null_space, orth
 from sklearn.metrics import r2_score, make_scorer
 from sklearn.model_selection import cross_val_score
+from sklearn.decomposition import PCA
 
-import tools.subspaces as subspaces
-import tools.dimensionality as dim
-import tools.decoding as decode
+from .decodeTools import ReducedRankRegressorBence
+
+
+def compute_pca(arr, n_components=None):
+    """Computes pca on array
+
+    Args:
+        arr (np.ndarray): Observations x features array
+        n_components (int, optional): Number of component to use. Defaults to None.
+
+    Returns:
+        sklearn.PCA: PCA model
+    """
+    if n_components is None:
+        n_components = arr.shape[1]
+    model = PCA(n_components=n_components, svd_solver="full")
+    model.fit(arr)
+    return model
 
 
 def compute_rrr_between_areas_td(td, origin_signal, target_signal, rank, scorer):
     r2 = cross_val_score(
-        decode.ReducedRankRegressorBence(rank=rank, reg=100),
+        ReducedRankRegressorBence(rank=rank, reg=100),
         np.concatenate(td[origin_signal].values),
         np.concatenate(td[target_signal].values)[:, :rank],
         cv=5,
@@ -38,22 +54,21 @@ def publicise_signal_td(
     td[f"{origin_signal}_potent_{target_signal}"] = td[origin_signal]
 
     ##### compute private subspace ######
-    emb = subspaces.compute_embedding(
+    emb = compute_embedding(
         td,
         f"{origin_signal}_potent_{target_signal}",
         target_signal,
         (window_emb[0], window_emb[-1]),
-        subspaces.ReducedRankCommSubspace(rank=rank),
+        ReducedRankCommSubspace(rank=rank),
         null=False,
     )
-    td = subspaces.project_signal(
+    td = project_signal(
         td,
         emb,
         f"{origin_signal}_potent_{target_signal}",
         f"{origin_signal}_potent_{target_signal}",
     )
 
-    r2 = compute_rrr_between_areas_td(td, origin_signal, target_signal, rank, scorer)
     dim_potent = np.stack(td[f"{origin_signal}_potent_{target_signal}"].values).shape[-1]
     var = variance_in_subspace(
         np.concatenate(td[f"{origin_signal}_potent_{target_signal}"].values),
@@ -87,15 +102,15 @@ def privatise_signal_td(
 
     ##### compute private subspace ######
     for i in range(n_iter):
-        emb = subspaces.compute_embedding(
+        emb = compute_embedding(
             td,
             f"{origin_signal}_null_{target_signal}",
             target_signal,
             (window_emb[0], window_emb[-1]),
-            subspaces.ReducedRankCommSubspace(rank=rank),
+            ReducedRankCommSubspace(rank=rank),
             null=True,
         )
-        td = subspaces.project_signal(
+        td = project_signal(
             td,
             emb,
             f"{origin_signal}_null_{target_signal}",
@@ -338,7 +353,7 @@ def compute_embedding(td, signal_x, signal_y, time_bin_window, model, k=None, nu
     X = X.reshape(-1, n_feat_in)
 
     if model == "pca":
-        pca_model = dim.compute_pca(X, n_components=k)
+        pca_model = compute_pca(X, n_components=k)
         W = pca_model.components_.T
     else:
         if isinstance(signal_y, list):
