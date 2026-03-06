@@ -3,11 +3,12 @@ Martin's Module about communication subspaces
 """
 
 import numpy as np
+from collections.abc import Callable
 from tqdm import tqdm, trange
 import scipy
 from sklearn.model_selection import KFold, cross_val_score
-
-from .decodeTools import ReducedRankRegressor
+from sklearn.metrics import r2_score, explained_variance_score, make_scorer
+from .similarity import ReducedRankRegressor
 
 
 def compute_private_shared_subspaces(
@@ -18,6 +19,10 @@ def compute_private_shared_subspaces(
     rank=10,
     fit_rank=True,
     n_iter=8,
+    default_scorer="explained_variance",
+    alpha=0,
+    cv=KFold(10, shuffle=False),
+    reg=None,
 ):
     """
     Decompose the activity of area A (signal_x) into a shared subspace
@@ -45,15 +50,25 @@ def compute_private_shared_subspaces(
     n_iter : int, optional
         Maximum number of iterations to further remove shared signal from
         the null subspace. Stops early if R² drops below zero.
+    default_scorer : str, optional
+        Scoring metric passed to ``sklearn.model_selection.cross_val_score``.
+        Use ``"explained_variance"`` (default) or any other sklearn scorer
+        string (e.g. ``"r2"``).
+    alpha : float, optional
+        Regularisation strength passed to ``cross_val_semedo_rrr_td``.
+    cv : cross-validation splitter, optional
+        Cross-validation strategy passed to ``cross_val_semedo_rrr_td``.
+    reg : float or None, optional
+        Regularisation parameter passed to ``ReducedRankCommSubspace``.
 
     Returns
     -------
     td : pd.DataFrame
         Input DataFrame with two new columns added:
         - ``'{signal_x}_null_{signal_y}'``  : projections of signal_x onto
-          the private subspace (n_time, n_private_dims) per trial.
+        the private subspace (n_time, n_private_dims) per trial.
         - ``'{signal_x}_potent_{signal_y}'``: projections of signal_x onto
-          the shared subspace (n_time, n_shared_dims) per trial.
+        the shared subspace (n_time, n_shared_dims) per trial.
     emb_null : np.ndarray, shape (n_x, n_private_dims)
         Basis vectors of the final private subspace of area A.
     emb_potent : np.ndarray, shape (n_x, n_shared_dims)
@@ -61,14 +76,30 @@ def compute_private_shared_subspaces(
     opt_rank : int
         Optimal rank selected by cross-validation (or the supplied default).
     """
+    if default_scorer == "explained_variance":
+        default_scorer = make_scorer(
+            explained_variance_score, multioutput="variance_weighted"
+        )
+    elif default_scorer == "r2" or default_scorer == "r2_score":
+        default_scorer = make_scorer(r2_score, multioutput="variance_weighted")
+
     null_field = f"{signal_x}_null_{signal_y}"
     potent_field = f"{signal_x}_potent_{signal_y}"
 
     # --- initial decomposition ---
     r2, opt_rank = cross_val_semedo_rrr_td(
-        td, signal_x, signal_y, ranks, rank=rank, fit_rank=fit_rank
+        td,
+        signal_x,
+        signal_y,
+        rank,
+        alpha=alpha,
+        cv=cv,
+        ranks=ranks,
+        rank=rank,
+        fit_rank=fit_rank,
+        default_scorer=default_scorer,
     )
-    comm_model = ReducedRankCommSubspace(rank=opt_rank)
+    comm_model = ReducedRankCommSubspace(rank=opt_rank, reg=reg)
     emb_null, _ = compute_embedding_on_td(td, signal_x, signal_y, comm_model, null=True)
     emb_potent, _ = compute_embedding_on_td(
         td, signal_x, signal_y, comm_model, null=False
@@ -80,13 +111,21 @@ def compute_private_shared_subspaces(
     current_null = null_field
     for i in trange(n_iter):
         r2, opt_rank = cross_val_semedo_rrr_td(
-            td, current_null, signal_y, ranks, rank=opt_rank, fit_rank=False
+            td,
+            current_null,
+            signal_y,
+            opt_rank,
+            alpha=alpha,
+            cv=cv,
+            rank=opt_rank,
+            fit_rank=False,
+            default_scorer=default_scorer,
         )
 
         if (r2.mean() - r2.std()) <= 0:
             tqdm.write(f"Iteration {i + 1}: R² below zero, stopping refinement.")
             break
-        comm_model = ReducedRankCommSubspace(rank=opt_rank)
+        comm_model = ReducedRankCommSubspace(rank=opt_rank, reg=reg)
         emb_null, _ = compute_embedding_on_td(
             td, current_null, signal_y, comm_model, null=True
         )
@@ -104,11 +143,20 @@ def cross_val_semedo_rrr_td(
     cv=KFold(5, shuffle=False),
     fit_rank=False,
     rank=10,
+    ranks=np.arange(2, 40, step=2),
+    default_scorer: str | Callable = "explained_variance",
 ):
     X = np.concatenate(td[signal_x].values)
     y = np.concatenate(td[signal_y].values)[:, :target_rank]
     r2, opt_rank = cross_val_semedo_rrr(
-        X, y, alpha, fit_rank=fit_rank, default_rank=rank, cv=cv
+        X,
+        y,
+        alpha,
+        fit_rank=fit_rank,
+        default_rank=rank,
+        ranks=ranks,
+        cv=cv,
+        default_scorer=default_scorer,
     )
     return r2, opt_rank
     # print(r2.mean(), opt_rank)
@@ -122,7 +170,7 @@ def cross_val_semedo_rrr(
     fit_rank=False,
     ranks=np.arange(2, 40, step=2),
     default_rank=10,
-    default_scorer="explained_variance",
+    default_scorer: str | Callable = "explained_variance",
 ):
     mask = ~np.isnan(X).any(axis=1) & ~np.isnan(y).any(axis=1)
 
@@ -146,7 +194,7 @@ def cross_val_semedo_rrr(
         opt_rank = default_rank
 
     r2 = cross_val_score(
-        ReducedRankRegressor(rank=opt_rank),
+        ReducedRankRegressor(rank=opt_rank, reg=alpha),
         X,
         y,
         cv=cv,
@@ -230,20 +278,11 @@ def compute_embedding_on_arrs(arr_a, arr_b, model, null=False):
     return W
 
 
-def compute_embedding_on_trials(td_arr_a, td_arr_b, model, null=False):
-    """Here im assuming td_arr_a has shape n_trials, n_time, n_features"""
-    arr_a = td_arr_a.reshape(-1, td_arr_a.shape[-1])
-    arr_b = td_arr_b.reshape(-1, td_arr_b.shape[-1])
-    return compute_embedding_on_arrs(arr_a, arr_b, model, null)
-
-
-def compute_embedding_on_td(
-    td, signal_x, signal_y, model, window=(200, 450), null=False
-):
-    """Here td_arr_a has shape (n_trials, n_time, n_features"""
-    td_arr_a = np.stack(td[signal_x].values)[:, window[0] : window[1], :]
-    td_arr_b = np.stack(td[signal_y].values)[:, window[0] : window[1], :]
-    emb = compute_embedding_on_trials(td_arr_a, td_arr_b, model, null)
+def compute_embedding_on_td(td, signal_x, signal_y, model, null=False):
+    """Concatenate all trials and fit the embedding model."""
+    arr_a = np.concatenate(td[signal_x].values)
+    arr_b = np.concatenate(td[signal_y].values)
+    emb = compute_embedding_on_arrs(arr_a, arr_b, model, null)
     return emb, variance_in_subspace_df(td, signal_x, emb)
 
 
@@ -309,25 +348,24 @@ class ReducedRankCommSubspace:
         -------
         Sets attributes needed for prediction and returns None
         """
-        if np.ndim(_X) == 1:
-            _X = np.reshape(_X, (-1, 1))
-        if np.ndim(_Y) == 1:
-            _Y = np.reshape(_Y, (-1, 1))
+        _X = _X[:, np.newaxis] if _X.ndim == 1 else _X
+        _Y = _Y[:, np.newaxis] if _Y.ndim == 1 else _Y
 
-        self.mean_input = _X.mean(axis=0)
-        self.mean_output = _Y.mean(axis=0)
+        mean_input = _X.mean(axis=0)
+        mean_output = _Y.mean(axis=0)
 
-        X = _X - self.mean_input
-        Y = _Y - self.mean_output
+        X = _X - mean_input
+        Y = _Y - mean_output
 
         CXX_inv = np.linalg.pinv((X.T @ X) + self.reg * scipy.sparse.eye(X.shape[1]))
         CXY = X.T @ Y
         W = CXX_inv @ CXY
-        U, _S, _V = np.linalg.svd(W)
+        U, *_ = np.linalg.svd(W)
 
-        self.Uw = U[:, : self.rank]
-        self.projector_mx = self.Uw @ self.Uw.T
-        return
+        Uw = U[:, : self.rank]
+        self.projector_mx = Uw @ Uw.T
+        
+        return self
 
     @property
     def coef_(self):
