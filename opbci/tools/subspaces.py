@@ -70,7 +70,9 @@ def compute_private_shared_subspaces(
         - ``'{signal_x}_potent_{signal_y}'``: projections of signal_x onto
         the shared subspace (n_time, n_shared_dims) per trial.
     emb_null : np.ndarray, shape (n_x, n_private_dims)
-        Basis vectors of the final private subspace of area A.
+        Composite projection from the original signal_x space to the
+        final private subspace (product of all iterative null projections).
+        Use as ``new_data_null = new_signal_x @ emb_null``.
     emb_potent : np.ndarray, shape (n_x, n_shared_dims)
         Basis vectors of the shared (potent) subspace of area A.
     opt_rank : int
@@ -78,7 +80,8 @@ def compute_private_shared_subspaces(
     """
     if default_scorer == "explained_variance":
         default_scorer = make_scorer(
-            explained_variance_score, multioutput="variance_weighted"
+            explained_variance_score, 
+            multioutput="variance_weighted"
         )
     elif default_scorer == "r2" or default_scorer == "r2_score":
         default_scorer = make_scorer(r2_score, multioutput="variance_weighted")
@@ -104,6 +107,7 @@ def compute_private_shared_subspaces(
     emb_potent, _ = compute_embedding_on_td(
         td, signal_x, signal_y, comm_model, null=False
     )
+    composite_null = emb_null  # accumulate: maps original X-space → null
     td = project_signal(td, emb_null, signal_x, null_field)  # private
     td = project_signal(td, emb_potent, signal_x, potent_field)  # shared
 
@@ -111,15 +115,16 @@ def compute_private_shared_subspaces(
     current_null = null_field
     for i in trange(n_iter):
         r2, opt_rank = cross_val_semedo_rrr_td(
-            td,
-            current_null,
-            signal_y,
-            opt_rank,
-            alpha=alpha,
-            cv=cv,
-            rank=opt_rank,
-            fit_rank=False,
-            default_scorer=default_scorer,
+            td = td,
+            signal_x = current_null,
+            signal_y = signal_y,
+            target_rank = rank,
+            alpha = alpha,
+            cv = cv,
+            fit_rank = False,
+            rank = opt_rank,
+            ranks = ranks,
+            default_scorer = default_scorer
         )
 
         if (r2.mean() - r2.std()) <= 0:
@@ -129,9 +134,10 @@ def compute_private_shared_subspaces(
         emb_null, _ = compute_embedding_on_td(
             td, current_null, signal_y, comm_model, null=True
         )
+        composite_null = composite_null @ emb_null  # chain projections
         td = project_signal(td, emb_null, current_null, current_null)
 
-    return td, emb_null, emb_potent, opt_rank
+    return td, composite_null, emb_potent, opt_rank
 
 
 def cross_val_semedo_rrr_td(
