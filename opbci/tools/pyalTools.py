@@ -503,3 +503,69 @@ def resample_log_to_pyal(
         raise ValueError(f"Unknown method '{method}'. Use 'nearest' or 'linear'.")
 
     return result
+
+
+def expand_event_to_timeseries(
+    pyal_df: pd.DataFrame,
+    field: str,
+    out_field: str,
+) -> pd.DataFrame:
+    """
+    Expand a sparse event sequence (``idx_*`` / ``values_*`` pair) into a
+    dense time-varying signal aligned to the neural bin grid, and add it as
+    a new column to the DataFrame.
+
+    The output column has shape ``(trial_length,)`` per row, matching the
+    layout of ``_rates`` / ``_spikes`` columns.
+
+    Parameters
+    ----------
+    pyal_df : pd.DataFrame
+        A pyaldata-style DataFrame.
+    field : str
+        Name of the event pair.  May be given as the base name
+        (e.g. ``'led_number'``) or with the ``idx_`` / ``values_`` prefix
+        (e.g. ``'idx_led_number'``); the prefix is stripped automatically.
+    out_field : str
+        Name of the new column to add to the returned DataFrame.
+
+    Returns
+    -------
+    pd.DataFrame
+        A copy of ``pyal_df`` with ``out_field`` added as a 1-D float array
+        of length ``trial_length`` per row.
+    """
+    base = field.removeprefix("idx_").removeprefix("values_")
+    idx_field = f"idx_{base}"
+    values_field = f"values_{base}"
+
+    def _step_interp(trial):
+        n = trial["trial_length"]
+        idx = np.asarray(trial[idx_field], dtype=float)
+        vals = np.asarray(trial[values_field], dtype=float)
+
+        valid_mask = np.isfinite(idx)
+
+        if not np.any(valid_mask):
+            if len(vals) > 0:
+                return np.full(n, vals[-1])
+            return np.full(n, np.nan)
+
+        idx_valid = idx[valid_mask].astype(int)
+        vals_valid = vals[valid_mask]
+
+        # Zero-order hold for all bins
+        pos = np.searchsorted(idx_valid, np.arange(n), side="right") - 1
+        # Clamp trailing end: bins after last in-window event get the last value
+        result = vals_valid[np.clip(pos, 0, len(vals_valid) - 1)]
+
+        first_valid_pos = int(np.argmax(valid_mask))
+        if first_valid_pos > 0:
+            # vals[first_valid_pos - 1] is the last pre-window LED value
+            result[pos < 0] = vals[first_valid_pos - 1]
+        # else: no pre-window events; already filled with vals_valid[0]
+        return result
+
+    df = pyal_df.copy()
+    df[out_field] = df.apply(_step_interp, axis=1)
+    return df
