@@ -566,6 +566,5 @@ def expand_event_to_timeseries(
         # else: no pre-window events; already filled with vals_valid[0]
         return result
 
-    df = pyal_df.copy()
-    df[out_field] = df.apply(_step_interp, axis=1)
-    return df
+    pyal_df[out_field] = pyal_df.apply(_step_interp, axis=1)
+    return pyal_df
