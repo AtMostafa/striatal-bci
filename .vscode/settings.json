@@ -1,5 +1,6 @@
 {
     "git.autofetch": "all",
     "jupyter.widgetScriptSources": [],
+    "jupyter.kernelLaunchTimeout": 120,
     "cSpell.enabled": false
 }
