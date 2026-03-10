@@ -332,30 +332,37 @@ def add_history(data:np.ndarray, n_hist:int) -> np.ndarray:
     out[:n_hist,data.shape[1]:] = 0
     return out
 
-def add_history_to_data_array(allData, n_hist):
+def add_history_to_pyaldata(df: pd.DataFrame, n_hist: int) -> pd.DataFrame:
     """
-    applies `add_history` to each trial
+    Apply `add_history` to every ``*_rates`` and ``*_pca`` column in a
+    pyaldata-style DataFrame.
 
     Parameters
     ----------
-    `allData`: the data matrix coming from `dt.add_history`
-    
-    `n_hist` : number of time rows to be added.
-    
+    df : pd.DataFrame
+        A pyaldata DataFrame produced by ``frbciTools.frbci_preprocess``.
+        All columns whose names end with ``'_rates'`` or ``'_pca'`` are
+        treated as time-varying neural arrays of shape ``(T, n)`` and
+        expanded in-place with history bins.
+    n_hist : int
+        Number of previous time bins to append as extra features.
+
     Returns
     -------
-    Similar to the output of `dt.get_data_array`, with extra PC columns.
+    pd.DataFrame
+        A copy of ``df`` with every ``*_rates`` / ``*_pca`` array expanded
+        from shape ``(T, n)`` to ``(T, n * (n_hist + 1))``.
     """
-    assert allData.ndim == 5, 'Wrong input size'
-    newShape = list(allData.shape)
-    newShape[-1] *= (n_hist+1)
-    
-    out = np.empty(newShape)
-    for session,sessionData in enumerate(allData):
-        for target,targetData in enumerate(sessionData):
-            for trial,trialData in enumerate(targetData):
-                out[session,target,trial,:,:] = add_history(trialData, n_hist)
-    return out
+    assert isinstance(df, pd.DataFrame), "bad input"
+    df = df.copy()
+    hist_fields = [c for c in df.columns if c.endswith('_rates') or c.endswith('_pca')]
+    for field in hist_fields:
+        df[field] = pd.Series(
+            [add_history(arr, n_hist) for arr in df[field]],
+            dtype=object,
+            index=df.index,
+        )
+    return df
 
 def get_signif_annot(value):
     assert(value >=0)
