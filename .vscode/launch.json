@@ -4,14 +4,12 @@
     {
       "type": "python",
       "request": "launch",
-      "name": "marimo Debug: script mode",
+      "name": "Python: Current File",
       "program": "${file}",
-      "debugOptions": [
-          "--ignore", "*/site-packages/marimo/*"
-      ],
+      "justMyCode": true,
       "env": {
         "PYDEVD_WARN_SLOW_RESOLVE_TIMEOUT": "10"
       }
-    },
+    }
   ]
 }
