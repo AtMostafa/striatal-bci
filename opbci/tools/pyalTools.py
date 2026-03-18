@@ -65,7 +65,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
         try:
             for col in df2.columns: # Fill all the columns
                 if col == 'reward':
-                    row_dict[col] = True if 'reward' in chunk['trial_name'].values else False
+                    row_dict[col] = True if 'reward' in chunk['trial_name'].values or 'catch_reward' in chunk['trial_name'].values else False
                 elif col == 'catch':
                     row_dict[col] = True if 'catch_cursor_match' in chunk['trial_name'].values else False
                 # Fixed cols
