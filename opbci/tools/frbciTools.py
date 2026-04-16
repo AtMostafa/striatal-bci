@@ -8,7 +8,7 @@ from sklearn.decomposition import PCA
 from . import utilityTools, pyalTools, dataTools
 
 
-def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
+def frbci_preprocess(session, pca_dims = 10, bci_rate_sum = True) -> pd.DataFrame:
     "adds useful fields to dataframe for bci analysis, including session-long PCA on cp and mop rates"
     df0 = pyalTools.preprocess_general(session.pyal)
     # df0 = pyal.combine_time_bins(df0, int(defs.BIN_SIZE / df0['bin_size'][0]))
@@ -26,7 +26,10 @@ def frbci_preprocess(session, pca_dims = 10) -> pd.DataFrame:
     ext_bci_ch_mask = np.isin(df0[f"{bci_area}_unit_guide"][0][:,0], ext_bci_ch_list)
 
     # sum of firing rates of bci units
-    df0['bci_rate'] = df0[f'{bci_area}_rates'].apply(lambda row: row[:,bci_ch_mask].sum(axis=1, keepdims=True))
+    if bci_rate_sum:
+        df0['bci_rate'] = df0[f'{bci_area}_rates'].apply(lambda row: row[:,bci_ch_mask].sum(axis=1, keepdims=True))
+    else:
+        df0['bci_rate'] = df0[f'{bci_area}_rates'].apply(lambda row: row[:,bci_ch_mask].mean(axis=1, keepdims=True))
 
     df0['notbci_rates'] = df0[f'{bci_area}_rates'].apply(lambda row: row[:,np.logical_not(ext_bci_ch_mask)])
     df0['dls_rates'] = df0['cp_rates'].apply(lambda row: row[:,dls_mask])
