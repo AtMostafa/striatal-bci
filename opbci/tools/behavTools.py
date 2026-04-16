@@ -11,13 +11,15 @@ from . import logTools, fileTools, read_npx
 from .. import params
 
 
-def p_lick_before_cm(df0:pd.DataFrame, min_time = 5, win= 0.5):
+def p_lick_before_cm(df0:pd.DataFrame, min_time = 5, max_time = 0, win= 0.5):
     """df0 is the output of `pyalTools.preprocess_general`
-    min_time: is the minimum time before cursor match. 10 means from 10s to 0s
+    min_time: is the minimum time before cursor match. 5 means from -5s to cursor match
+    max_time: is the maximum time after cursor match. 1 means extending to +1s after cursor match
     win: size of the window to calculate the probability of licking in seconds
     """
     binsize = df0.bin_size[0]
     min_time = abs(min_time)
+    max_time = abs(max_time)
     win = abs(win)
     # Remove trials shorter than 1s
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
@@ -32,7 +34,7 @@ def p_lick_before_cm(df0:pd.DataFrame, min_time = 5, win= 0.5):
         lick_arr = np.atleast_1d(licks).astype(float)
         lick_indices.append(lick_arr[~np.isnan(lick_arr)])
 
-    timepoints = np.arange(-min_time, -win + binsize, binsize)
+    timepoints = np.arange(-min_time - win, max_time - win + binsize, binsize)
 
     p_licks = []
     for t in timepoints:
