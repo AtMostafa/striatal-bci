@@ -567,4 +567,19 @@ def expand_event_to_timeseries(
         return result
 
     pyal_df[out_field] = pyal_df.apply(_step_interp, axis=1)
+
+    # Fix leading bins: when a trial's first event is not at bin 0 
+    carry = None
+    for i, row in pyal_df.iterrows():
+        idx = np.asarray(row[idx_field], dtype=float)
+        valid_mask = np.isfinite(idx)
+        ts = row[out_field].copy()
+        if carry is not None and np.any(valid_mask):
+            first_valid_pos = int(np.argmax(valid_mask))
+            first_idx = int(idx[valid_mask][0])
+            if first_valid_pos == 0 and first_idx > 0:
+                ts[:first_idx] = carry
+                pyal_df.at[i, out_field] = ts
+        carry = float(ts[-1])
+
     return pyal_df
