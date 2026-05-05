@@ -431,7 +431,7 @@ def resample_log_to_pyal(
     session: str | dataTools.bci_session,
     pyal_df: pd.DataFrame,
     log_var: str,
-    method: str = "nearest",
+    method: str = "anchor",
 ) -> np.ndarray:
     """
     Resample irregularly-sampled log data onto the bin grid of a pyaldata DataFrame.
@@ -449,8 +449,12 @@ def resample_log_to_pyal(
     log_var : str
         Name of the log variable to retrieve via ``session.get_log_data()``.
         E.g. ``"cursor_value"``.
-    method : {'nearest', 'linear'}, optional
-        Interpolation strategy (default ``'nearest'``).
+    method : {'anchor', 'nearest', 'linear'}, optional
+        Interpolation strategy (default ``'anchor'``).
+        - ``'anchor'``: use ``idx_cursor_update`` events in pyaldata as anchor
+          points for 1:1 alignment with log entries, then zero-order hold.
+          Matches ``expand_event_to_timeseries`` output for cursor_value / led_number.
+          Falls back to ``'nearest'`` if ``idx_cursor_update`` is not in pyal_df.
         - ``'nearest'``: pick the log sample closest in time to each bin centre.
         - ``'linear'``:  linearly interpolate between surrounding log samples.
 
@@ -465,7 +469,7 @@ def resample_log_to_pyal(
     Raises
     ------
     ValueError
-        If ``method`` is not ``'nearest'`` or ``'linear'``.
+        If ``method`` is not ``'anchor'``, ``'nearest'``, or ``'linear'``.
     """
     if isinstance(session, str):
         session = dataTools.bci_session(session)
@@ -478,29 +482,128 @@ def resample_log_to_pyal(
     log_data = np.asarray(log_data, dtype=float)
     log_times = np.asarray(log_times, dtype=float)
 
+    # _rezero_log_df subtracts first_rising_edge/ephys_fs from log timestamps,
+    # so neural bin b is at log time  b*bin_size - sync_offset_s.
+    sync_offset_s = 0.0
+    try:
+        ephys_fs = int(session.config.get("SamplingRate", 30000))
+        sync_offset_s = float(session.get_log_data("first_sync_rising_idx")[0][0]) / ephys_fs
+    except Exception:
+        pass
+
     ref_field = next(
         (c for c in pyal_df.columns if c.endswith("_rates") or c.endswith("_spikes")), None)
 
-    # Build absolute time of every bin (centre of each bin)
-    bin_times = np.concatenate([
-        (row["idx_trial_start"] + np.arange(
-            row[ref_field].shape[0] if ref_field is not None else row["trial_length"]
-        )) * bin_size + bin_size / 2
-        for _, row in pyal_df.iterrows()
-    ])
+    if method == "anchor" and "idx_cursor_update" not in pyal_df.columns:
+        method = "nearest"
 
-    if method == "nearest":
-        idx = np.searchsorted(log_times, bin_times)
-        idx = np.clip(idx, 1, len(log_times) - 1)
-        left = log_times[idx - 1]
-        right = log_times[idx]
-        choose_right = (bin_times - left) > (right - bin_times)
-        nearest_idx = np.where(choose_right, idx, idx - 1)
-        result = log_data[nearest_idx]
-    elif method == "linear":
-        result = np.interp(bin_times, log_times, log_data)
+    if method == "anchor":
+        # Each idx_cursor_update event corresponds 1:1 to a log entry (same BCI cycle).
+        # The displayed LED value may appear at cursor_update or cursor_update+1
+        # depending on session firmware. Auto-detect the offset from idx_led_number.
+        cu_abs_bins = []
+        cu_abs_times = []
+        for _, row in pyal_df.iterrows():
+            cu = np.atleast_1d(row['idx_cursor_update'])
+            for c in cu:
+                if np.isnan(c):
+                    continue
+                abs_bin = int(row['idx_trial_start'] + c)
+                cu_abs_bins.append(abs_bin)
+                cu_abs_times.append(abs_bin * bin_size - sync_offset_s)
+
+        cu_abs_bins = np.array(cu_abs_bins)
+        cu_abs_times = np.array(cu_abs_times)
+
+        # Auto-detect bin offset: led_number minus nearest cursor_update
+        anchor_offset = 1  # default
+        if "idx_led_number" in pyal_df.columns:
+            offsets = []
+            for _, row in pyal_df.iterrows():
+                cu = np.atleast_1d(row['idx_cursor_update'])
+                ln = np.atleast_1d(row['idx_led_number'])
+                if len(cu) == 0 or len(ln) == 0:
+                    continue
+                for l in ln:
+                    if np.isnan(l):
+                        continue
+                    nearest_cu = cu[np.argmin(np.abs(cu - l))]
+                    offsets.append(int(l) - int(nearest_cu))
+                if len(offsets) > 200:
+                    break
+            if offsets:
+                from scipy.stats import mode as _mode
+                anchor_offset = int(_mode(offsets, keepdims=False).mode)
+
+        # Map each cursor_update to the last log entry at or before its time
+        log_idx = np.searchsorted(log_times, cu_abs_times, side='right') - 1
+        log_idx = np.clip(log_idx, 0, len(log_data) - 1)
+        anchor_vals = log_data[log_idx]
+        anchor_bins = cu_abs_bins + anchor_offset
+
+        # Build all absolute bin indices
+        all_bins = np.concatenate([
+            row["idx_trial_start"] + np.arange(
+                row[ref_field].shape[0] if ref_field is not None else row["trial_length"]
+            )
+            for _, row in pyal_df.iterrows()
+        ])
+
+        # Validate: spot-check that anchored log values match led_number events
+        if "idx_led_number" in pyal_df.columns and "values_led_number" in pyal_df.columns:
+            import warnings
+            n_check = min(200, len(anchor_vals))
+            sample_idx = np.linspace(0, len(anchor_vals) - 1, n_check, dtype=int)
+            led_lookup = {}
+            for _, row in pyal_df.iterrows():
+                ln = np.atleast_1d(row["idx_led_number"])
+                lv = np.atleast_1d(row["values_led_number"])
+                for li, lval in zip(ln, lv):
+                    if not np.isnan(li):
+                        led_lookup[int(row["idx_trial_start"] + li)] = float(lval)
+            n_matched = 0
+            n_agree = 0
+            for si in sample_idx:
+                ab = int(anchor_bins[si])
+                if ab in led_lookup:
+                    n_matched += 1
+                    if anchor_vals[si] == led_lookup[ab]:
+                        n_agree += 1
+            if n_matched > 10:
+                agreement = n_agree / n_matched
+                if agreement < 0.5:
+                    warnings.warn(
+                        f"resample_log_to_pyal: anchor values match only "
+                        f"{agreement:.0%} of led_number events ({n_agree}/{n_matched}). "
+                        f"The log '{log_var}' may not be properly synced for this session.",
+                        stacklevel=2,
+                    )
+
+        # Zero-order hold from anchor points
+        pos = np.searchsorted(anchor_bins, all_bins, side='right') - 1
+        pos = np.clip(pos, 0, len(anchor_vals) - 1)
+        result = anchor_vals[pos]
     else:
-        raise ValueError(f"Unknown method '{method}'. Use 'nearest' or 'linear'.")
+        # Build absolute time of every bin (centre of each bin), in log-zeroed seconds
+        bin_times = np.concatenate([
+            (row["idx_trial_start"] + np.arange(
+                row[ref_field].shape[0] if ref_field is not None else row["trial_length"]
+            )) * bin_size + bin_size / 2 - sync_offset_s
+            for _, row in pyal_df.iterrows()
+        ])
+
+        if method == "nearest":
+            idx = np.searchsorted(log_times, bin_times)
+            idx = np.clip(idx, 1, len(log_times) - 1)
+            left = log_times[idx - 1]
+            right = log_times[idx]
+            choose_right = (bin_times - left) > (right - bin_times)
+            nearest_idx = np.where(choose_right, idx, idx - 1)
+            result = log_data[nearest_idx]
+        elif method == "linear":
+            result = np.interp(bin_times, log_times, log_data)
+        else:
+            raise ValueError(f"Unknown method '{method}'. Use 'anchor', 'nearest', or 'linear'.")
 
     return result
 
