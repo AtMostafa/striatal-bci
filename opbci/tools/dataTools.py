@@ -8,6 +8,9 @@ import pandas as pd
 import pyaldata as pyal
 from sklearn.decomposition import PCA
 from typing import Callable
+
+import bnd
+
 from . import logTools, fileTools, read_npx
 from .. import params
 
@@ -45,6 +48,7 @@ class bci_session:
         self._hold_times: np.ndarray | None = None  # the hold times
         self._bin_size: float | None = None  # the bin size in seconds
         self._prerec: pd.DataFrame | None = None  # prerec in pyaldata format
+        self._log_rezero_correction: None | float = None  # whether timestamp has been rezeroed
         
     def __repr__(self):
         return f"bci_session({self.session_path})"
@@ -181,27 +185,48 @@ class bci_session:
         self._hold_times = np.array(th_x)
         return self._hold_times, np.array(th_t)
 
-    def _rezero_log_df(self):
+    def _rezero_log_df(self) -> float:
         """
         This function will sync the logs with the pyControl and Ephys data
         Based on first rising edge of the sync chanel in the raw bin.
-        Updates `self.df` in place
+        Updates `self.df` in place if needed
+        Returns the log offset in seconds
         """
+        if self._log_rezero_correction is not None:
+            return self._log_rezero_correction
+
         try:
             ephys_fs = int(self.config["SamplingRate"])
         except Exception:
             ephys_fs = 30_000
+
+        _sync_cache_file = self.session_path / (self.session + '_first_sync_rising_edge.txt')
+
         try:
-            first_rising_edge = self.get_log_data("first_sync_rising_idx")[0][0]
+            if _sync_cache_file.exists():
+                first_rising_edge = int(_sync_cache_file.read_text().strip())
+            else:
+                first_rising_edge = self.get_log_data("first_sync_rising_idx")[0][0]
+                _sync_cache_file.write_text(str(int(first_rising_edge)))
         except ValueError:
-            if len(self.raw_paths["bin"]) > 1:  # data file exists
+            if len(self.raw_paths["bin"]) > 1:  # data file exists locally
                 first_rising_edge, _ = read_npx.sync_ch_rising_edge_idx(self.raw_paths['bin'][1])
             else:
-                warnings.warn("LOGS ARE NOT SYNCED WITH EPHYS")
-                return
+                # Try RDS via bnd
+                try:
+                    bnd_config = bnd.config._load_config()
+                    rds_session_path = bnd_config.get_remote_session_path(self.session)
+                    rds_bin_files = fileTools.find_file(rds_session_path, (".ap.bin",))
+                    first_rising_edge, _ = read_npx.sync_ch_rising_edge_idx(rds_bin_files[1])
+                    _sync_cache_file.write_text(str(int(first_rising_edge)))
+                except Exception as e:
+                    raise TypeError(f"RDS not available: {str(e)}")
 
-        self.df['timestamp'] = self.df['timestamp'] - (first_rising_edge / ephys_fs)
+        _log_offset_s = first_rising_edge / ephys_fs
+        self.df['timestamp'] = self.df['timestamp'] - _log_offset_s
+        self._log_rezero_correction = _log_offset_s
 
+        return _log_offset_s
 
 def load_pyal_data(session_path: Path | str) -> pd.DataFrame:
     """

@@ -482,14 +482,7 @@ def resample_log_to_pyal(
     log_data = np.asarray(log_data, dtype=float)
     log_times = np.asarray(log_times, dtype=float)
 
-    # _rezero_log_df subtracts first_rising_edge/ephys_fs from log timestamps,
-    # so neural bin b is at log time  b*bin_size - sync_offset_s.
-    sync_offset_s = 0.0
-    try:
-        ephys_fs = int(session.config.get("SamplingRate", 30000))
-        sync_offset_s = float(session.get_log_data("first_sync_rising_idx")[0][0]) / ephys_fs
-    except Exception:
-        pass
+    sync_offset_s = 0 # session._rezero_log_df() already synced
 
     ref_field = next(
         (c for c in pyal_df.columns if c.endswith("_rates") or c.endswith("_spikes")), None)
