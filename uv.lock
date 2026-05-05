@@ -222,9 +222,11 @@ wheels = [
 [[package]]
 name = "bnd"
 version = "0.1.0"
-source = { git = "https://github.com/BeNeuroLab/bnd.git#1f351b184fa9c6ec90a7657b2863f2c96e391131" }
+source = { git = "https://github.com/AtMostafa/bnd.git#96ce7e5c44c753319a0b2622d7fce311e641070b" }
 dependencies = [
+    { name = "rich" },
     { name = "typer" },
+    { name = "typing-extensions" },
 ]
 
 [[package]]
@@ -1627,7 +1629,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "bnd", git = "https://github.com/BeNeuroLab/bnd.git" },
+    { name = "bnd", git = "https://github.com/AtMostafa/bnd.git" },
     { name = "ipympl" },
     { name = "ipywidgets" },
     { name = "jupyterlab" },
