@@ -1,4 +1,4 @@
-"# This is a collection of usuful functions to use on pyaldata"
+"This is a collection of usuful functions to use on pyaldata"
 
 import warnings
 import pandas as pd
@@ -27,9 +27,9 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
 
     cols = df.columns
 
-    idx_cols = [c for c in cols if c.startswith('idx_')]  #temp
+    idx_cols = [c for c in cols if c.startswith('idx_')]
 
-    print_idx_cols = []  # temp
+    print_idx_cols = []
     print_cols = []
     for c in idx_cols:
         if c.replace('idx_', 'values_') in cols:
