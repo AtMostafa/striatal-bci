@@ -90,7 +90,7 @@ def get_bci_channels(session, df):
         `session` and `df` may be updated if bci channels changed during the session.
     """
     
-    session, df = change_bci_channels(session, df) # If needed
+    session, df = correct_changing_bci_channels(session, df)
     bci_chs = session.chmap['BCI']
     if 'combined_unit_guide' not in df.columns:
         df = pyalTools.combine_neural_fields(df)
