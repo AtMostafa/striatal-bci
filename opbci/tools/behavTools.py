@@ -7,7 +7,7 @@ import pandas as pd
 import pyaldata as pyal
 from sklearn.decomposition import PCA
 from typing import Callable
-from . import logTools, fileTools, read_npx
+from . import logTools, fileTools, pyalTools
 from .. import params
 
 
@@ -134,6 +134,39 @@ def led_transition_before_cm(df0:pd.DataFrame, n_led_back = 10) -> tuple[np.ndar
     common_time = common_time[-n_led_back:] * binsize
 
     return X, common_time
+
+
+def led_before_cm(df, n_led_back=30):
+    """Return LED numbers in the n_led_back bins before cursor match.
+
+    Time axis is relative to cursor match (0 = CM, negative = before CM).
+    Trials without a cursor match are skipped.
+    Trials shorter than n_led_back bins before CM are zero-padded on the left.
+
+    Returns
+    -------
+    X : (n_trials, n_led_back) array of LED numbers
+    common_time : (n_led_back,) array of times in seconds relative to CM
+    """
+    n_led_back = abs(n_led_back)
+    binsize = df["bin_size"].iloc[0]
+
+    df = pyalTools.expand_event_to_timeseries(df, "values_led_number", "led_number")
+
+    rows = []
+    for _, row in df.iterrows():
+        if row["idx_cursor_match"].size == 0:
+            continue
+        cm_idx = int(row["idx_cursor_match"].max())
+        segment = row["led_number"][max(0, cm_idx - n_led_back):cm_idx]
+        if len(segment) < n_led_back:
+            segment = np.concatenate([np.zeros(n_led_back - len(segment)), segment])
+        rows.append(segment)
+
+    X = np.vstack(rows)
+    common_time = np.arange(-n_led_back, 0) * binsize
+    return X, common_time
+
 
 def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0, n_repeats: int = 1) -> np.ndarray:
     """df0 is the output of `pyalTools.preprocess_general`
