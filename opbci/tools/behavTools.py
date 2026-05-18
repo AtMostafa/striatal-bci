@@ -234,7 +234,8 @@ def filter_led_number_before_cm(df, win=(-30, -1), filt_func=None) -> tuple[np.n
                 df,
                 start_point_name="idx_cursor_match",
                 rel_start=-t_start,
-                rel_end=-t_end
+                rel_end=-t_end,
+                ignore_warnings=True
             )
     df = df[df["idx_cursor_match"].apply(lambda x: len(x) != 0)]
 
