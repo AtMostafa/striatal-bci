@@ -201,3 +201,45 @@ def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0, n_re
         out[rep] = n_licks
 
     return out / n_iter
+
+def filter_led_number_before_cm(df, win=(-30, 0), filt_func=None) -> tuple[np.ndarray, np.ndarray]:
+    """Return LED numbers in a time window before cursor match.
+
+    Parameters
+    ----------
+    win : (int, int)
+        (start, end) bin offsets relative to CM (both <= 0).
+        E.g. win=(-100, -10) extracts bins 100 to 10 before CM.
+        win=(-30, 0) extracts the 30 bins immediately before CM.
+    filt_func : callable, optional
+        Applied to each extracted segment (1-D array of length win[1]-win[0]).
+        Returns True to keep the trial. Defaults to ``lambda s: np.all(s < 50)``.
+
+    Returns
+    -------
+    X : (n_trials, win_len) array of LED numbers
+    common_time : (win_len,) array of times in seconds relative to CM
+    trial_indices : list of original DataFrame row indices for kept trials
+    """
+    def default_filt_func(s):
+        return np.all(s < 50)
+    if filt_func is None:
+        filt_func = default_filt_func
+
+    t_start, t_end = abs(int(win[0])), abs(int(win[1]))
+    assert t_start > t_end, "win must satisfy start < end"
+
+    df = pyalTools.expand_event_to_timeseries(df, "values_led_number", "led_number")
+    df = pyal.restrict_to_interval(
+                df,
+                start_point_name="idx_cursor_match",
+                rel_start=-t_start,
+                rel_end=-t_end
+            )
+    df = df[df["idx_cursor_match"].apply(lambda x: len(x) != 0)]
+
+    mask = df["led_number"].apply(filt_func)  #type: ignore
+    kept = df[mask]
+
+    X = np.vstack(kept["led_number"].values)
+    return X, kept["trial_id"].values
