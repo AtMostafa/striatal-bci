@@ -202,7 +202,7 @@ def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0, n_re
 
     return out / n_iter
 
-def filter_led_number_before_cm(df, win=(-30, 0), filt_func=None) -> tuple[np.ndarray, np.ndarray]:
+def filter_led_number_before_cm(df, win=(-30, -1), filt_func=None) -> tuple[np.ndarray, np.ndarray]:
     """Return LED numbers in a time window before cursor match.
 
     Parameters
