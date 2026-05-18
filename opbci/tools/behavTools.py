@@ -17,7 +17,7 @@ def p_lick_before_cm(df0:pd.DataFrame, min_time = 5, max_time = 0, win= 0.5):
     max_time: is the maximum time after cursor match. 1 means extending to +1s after cursor match
     win: size of the window to calculate the probability of licking in seconds
     """
-    binsize = df0.bin_size[0]
+    binsize = df0.bin_size.iloc[0]
     min_time = abs(min_time)
     max_time = abs(max_time)
     win = abs(win)
@@ -107,7 +107,7 @@ def led_transition_before_cm(df0:pd.DataFrame, n_led_back = 10) -> tuple[np.ndar
     return a 2d array of previous LED numbers, padded with zeros
     """
     n_led_back = abs(n_led_back)
-    binsize = df0.bin_size[0]
+    binsize = df0.bin_size.iloc[0]
     
     df0["_led_cm"] = df0.apply(lambda row: np.array([led_number
         for led_number, led_idx in zip(row['values_led_number'], row['idx_led_number'])
