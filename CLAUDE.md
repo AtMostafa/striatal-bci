@@ -1,0 +1,110 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+> Detailed conventions, DataFrame schemas, gotchas, and analysis patterns live in `.github/copilot-instructions.md`. Read that file before doing non-trivial work; this file is the short index.
+
+## Project
+
+Neuroscience research codebase analysing **decorrelation in brain-computer interfaces (BCI)**. Records simultaneous neural activity from **motor cortex (MOp/M1)** and **striatum (CP)** during a closed-loop BCI task, then studies cross-area dynamics via PCA, CCA, RRR, and decoding.
+
+## Development setup
+
+Uses `uv` (recommended) on Python ≥ 3.13:
+
+```bash
+uv venv && source .venv/bin/activate
+uv pip install -e .                       # editable install of opbci
+uv sync                                   # sync env to pyproject.toml
+uv sync --upgrade-package pyaldata        # update a single package
+```
+
+Two key dependencies are pulled from GitHub: `pyaldata` (BeNeuroLab fork, `AI-refactor` branch) and `bnd` (AtMostafa fork). The `src/` directory contains local vendored copies but is git-ignored — the installed versions come from GitHub.
+
+No automated test or lint commands are configured; this is a research/notebook codebase.
+
+## Architecture
+
+```
+opbci/                  # Installable package
+├── __init__.py         # Re-exports all tools; sets global matplotlib rcParams
+├── params.py           # Paths, figure sizes, colors, seeded RNG (seed 54321)
+├── config/defs.py      # Analysis constants (BIN_SIZE, epoch functions, windows)
+├── tools/              # Core library modules
+└── analysis/           # Jupyter notebooks — one per analysis question
+```
+
+Notebook entry point: `import opbci`, then access tools as `opbci.dataTools`, `opbci.frbciTools`, etc.
+
+### Core data flow
+
+```
+bci_session(name)                  # lazy-loads .pyal, .df (logs), .chmap, .config
+    → frbci_preprocess(session)    # main pipeline in opbci.frbciTools
+        1. preprocess_general()    # trials → drop MUA → sqrt → smooth → rates
+        2. correct BCI channel changes (session-specific fixes)
+        3. PCA on cp_rates, mop_rates
+        4. derive bci_rate, notbci_rates, dls_rates, vs_rates
+        5. PCA on notbci_rates
+        → enriched pyaldata DataFrame (one row per trial)
+```
+
+### Key modules in `opbci/tools/`
+
+| Module | Role |
+|---|---|
+| `dataTools` | `bci_session` class — lazy-loads logs, pyaldata, channel map, config |
+| `frbciTools` | `frbci_preprocess()` main pipeline; `get_bci_area()` |
+| `pyalTools` | Extends pyaldata: trial conversion, preprocessing, PCA, log resampling |
+| `profileTools` | `profile` class — session metadata from Excel; `get_filt_sessions()` |
+| `logTools` | Parses BCI log DataFrames, channel maps, BCI config |
+| `similarity` | `cca()`, `rrr()`, `procrustes_wrapper()`, `VAF_pc_cc()` |
+| `latents` | Subspace alignment indices, cursor-match vs random PCA |
+| `behavTools` | Lick detection, hold times |
+| `fileTools` | Session discovery under `{root}/raw/{animal}/{session}/` |
+
+## Session and data conventions
+
+- Session names: `M079_2025_09_30_11_30` → `{animal}_{YYYY}_{MM}_{DD}_{HH}_{MM}`.
+- Data root: `/data` (Linux) or `C:\data` (Windows) — exposed as `params.root`.
+- Raw path: `params.root / 'raw' / animal / session_name`.
+- `opbci/config/opbci-profile.xlsx` is git-ignored and auto-fetched from RDS by `profileTools.profile()`.
+- Pyaldata `.mat` files are auto-pickled to `.p` on first load.
+
+## Pyaldata DataFrame (the core data format)
+
+One row per trial; scalar metadata + 2-D numpy arrays of shape `(trial_length, n_features)` for time-varying signals. `pyal.concat_trials(df, field)` stacks across rows; `pyal.restrict_to_interval()` crops time-varying fields and adjusts `idx_*` accordingly. See `.github/copilot-instructions.md` for full column schemas (raw and post-`frbci_preprocess`).
+
+### Within-trial temporal layout (rewarded trial)
+
+```
+bin:   0 ─────────── idx_cursor_match ─── idx_reward ─── trial_length
+state: [   trial / hold period        ][ CM hold ][ reward / ITI  ]
+```
+
+- `defs.trial_epoch(trial)` → slice `[0, idx_cursor_match)`.
+- `defs.cm_timeseries(trial)` → boolean array `True` on `[idx_cursor_match, idx_reward)`; all-False if either event missing.
+- `idx_*` columns are bin indices **relative to trial start** (except `idx_trial_start`/`idx_trial_end`, which are absolute session indices).
+
+## Important gotchas
+
+- **Three distinct bin sizes — never conflate**:
+  - `session.config['BinSize']` — BCI online state-update interval (ms, int).
+  - `session.bin_size` — same as above, in seconds.
+  - `df['bin_size'][0]` — neural binning (0.01 s raw; `defs.BIN_SIZE` = 0.03 s only after running `combine_time_bins`).
+- Some sessions have mid-session BCI channel changes corrected in `frbciTools.change_bci_channels()`.
+- Two seeded RNGs: Use `params.rng` (54321).
+- `defs.random_epoch(win_len)` is a **factory** returning an epoch function; uses `params.rng`.
+- CM vs non-CM classification: include all **non-catch** trials (not only rewarded). Non-rewarded trials supply additional negative examples; filtering to `reward == False` only would yield zero positives.
+- Do not use `idx_reward` or `trial_length` as the CM upper bound — `idx_reward` defines the exclusive end; bins after it are reward/ITI, not CM.
+
+## Plotting conventions
+
+- Global matplotlib rcParams are set in `opbci/__init__.py`. **Do not hardcode `fontsize=...` or `figsize=(...)`** — rely on rcParams and `params.panels` / `params.colors`.
+- Backend defaults to `PDF`; save figures to `params.figPath` (= `opbci/pdfs/`) as PDF at 600 dpi.
+- Use `params.colors.color_cycle` for consistent palette.
+
+## Notebook patterns
+
+- Iterate sessions via `profile.get_filt_sessions(animal=..., has_feedback=True, ...)`.
+- Wrap session loops in `try/except` + `tqdm.write()` to skip bad sessions.
