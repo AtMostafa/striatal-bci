@@ -17,7 +17,7 @@ def compute_private_shared_subspaces(
     signal_y,
     target_rank=30,
     origin_rank=30,
-    rank = 10,
+    rank=10,
     ranks=np.arange(2, 40, step=2),
     fit_rank=True,
     n_iter=8,
@@ -25,8 +25,8 @@ def compute_private_shared_subspaces(
     alpha=0,
     cv=KFold(10, shuffle=False),
     reg=None,
-    err_th = 0.01,
-    verbose=True
+    err_th=0.01,
+    verbose=True,
 ):
     """
     Decompose the activity of area A (signal_x) into a shared subspace
@@ -84,8 +84,7 @@ def compute_private_shared_subspaces(
     """
     if default_scorer == "explained_variance":
         default_scorer = make_scorer(
-            explained_variance_score, 
-            multioutput="variance_weighted"
+            explained_variance_score, multioutput="variance_weighted"
         )
     elif default_scorer == "r2" or default_scorer == "r2_score":
         default_scorer = make_scorer(r2_score, multioutput="variance_weighted")
@@ -109,28 +108,43 @@ def compute_private_shared_subspaces(
     )
     comm_model = ReducedRankCommSubspace(rank=opt_rank, reg=reg)
     emb_null, var_null_init = compute_embedding_on_td(
-        td, signal_x, signal_y, comm_model, origin_rank=origin_rank, target_rank=target_rank, null=True)
+        td,
+        signal_x,
+        signal_y,
+        comm_model,
+        origin_rank=origin_rank,
+        target_rank=target_rank,
+        null=True,
+    )
     emb_potent, var_potent = compute_embedding_on_td(
-        td, signal_x, signal_y, comm_model, origin_rank=origin_rank,target_rank=target_rank, null=False
+        td,
+        signal_x,
+        signal_y,
+        comm_model,
+        origin_rank=origin_rank,
+        target_rank=target_rank,
+        null=False,
     )
     composite_null = emb_null  # accumulate: maps original X-space → null
     td = project_signal(td, emb_null, signal_x, null_field, rank=origin_rank)  # private
-    td = project_signal(td, emb_potent, signal_x, potent_field, rank=origin_rank)  # shared
+    td = project_signal(
+        td, emb_potent, signal_x, potent_field, rank=origin_rank
+    )  # shared
 
     # --- iterative refinement: remove residual shared signal from null ---
     current_null = null_field
     for i in trange(n_iter):
         r2, opt_rank = cross_val_semedo_rrr_td(
-            td = td,
-            signal_x = current_null,
-            signal_y = signal_y,
-            target_rank = target_rank,
-            alpha = alpha,
-            cv = cv,
-            fit_rank = False,
-            rank = opt_rank,
-            ranks = ranks,
-            default_scorer = default_scorer
+            td=td,
+            signal_x=current_null,
+            signal_y=signal_y,
+            target_rank=target_rank,
+            alpha=alpha,
+            cv=cv,
+            fit_rank=False,
+            rank=opt_rank,
+            ranks=ranks,
+            default_scorer=default_scorer,
         )
 
         if (r2.mean() - r2.std()) <= err_th:
@@ -155,20 +169,22 @@ def compute_private_shared_subspaces(
         )
         print(f"Final Prediction R2 = {r2.mean():.4f}")
         total_var = variance_in_subspace(
-            np.concatenate(td[signal_x].values), np.eye(np.stack(td[signal_x].values).shape[-1])
+            np.concatenate(td[signal_x].values),
+            np.eye(np.stack(td[signal_x].values).shape[-1]),
         )
         total_var_origin_rank = variance_in_subspace(
             np.concatenate(td[signal_x].values)[:, :origin_rank], np.eye(origin_rank)
         )
         print(f"Total {signal_x} var:         {total_var:.2f}")
-        print(f"Fraction Potent (dim: {opt_rank}) var:    {var_potent/total_var:.3f}")
+        print(f"Fraction Potent (dim: {opt_rank}) var:    {var_potent / total_var:.3f}")
         try:
-            print(f"Fraction Null (dim: {np.stack(td[null_field].values).shape[-1]}) var: {var_null/total_var:.3f}")
+            print(
+                f"Fraction Null (dim: {np.stack(td[null_field].values).shape[-1]}) var: {var_null / total_var:.3f}"
+            )
         except:
             pass
-        print(f"Fraction Null init var: {var_null_init/total_var:.3f}")
-        print(f"Fraction {signal_x} var: {total_var_origin_rank/total_var:.3f}")
-
+        print(f"Fraction Null init var: {var_null_init / total_var:.3f}")
+        print(f"Fraction {signal_x} var: {total_var_origin_rank / total_var:.3f}")
 
     return td, composite_null, emb_potent, opt_rank
 
@@ -321,15 +337,23 @@ def compute_embedding_on_arrs(arr_a, arr_b, model, null=False):
     return W
 
 
-def compute_embedding_on_td(td, signal_x, signal_y, model, origin_rank: int = 30, target_rank:int = 30, null:bool = False):
+def compute_embedding_on_td(
+    td,
+    signal_x,
+    signal_y,
+    model,
+    origin_rank: int = 30,
+    target_rank: int = 30,
+    null: bool = False,
+):
     """Concatenate all trials and fit the embedding model."""
-    arr_a = np.concatenate(td[signal_x].values)[:,:origin_rank]
-    arr_b = np.concatenate(td[signal_y].values)[:,:target_rank]
+    arr_a = np.concatenate(td[signal_x].values)[:, :origin_rank]
+    arr_b = np.concatenate(td[signal_y].values)[:, :target_rank]
     emb = compute_embedding_on_arrs(arr_a, arr_b, model, null)
     return emb, variance_in_subspace_df(td, signal_x, emb)
 
 
-def project_signal(trial_data_, W, signal, out_fieldname, rank = None):
+def project_signal(trial_data_, W, signal, out_fieldname, rank=None):
     """
     Project a signal using a weight matrix
 
@@ -410,7 +434,7 @@ class ReducedRankCommSubspace:
 
         Uw = U[:, : self.rank]
         self.projector_mx = Uw @ Uw.T
-        
+
         return self
 
     @property
