@@ -29,17 +29,7 @@ def compute_private_shared_subspaces(
     verbose=True,
 ):
     """
-    Split source-area activity into potent and null subspaces relative to a
-    target area.
-
-    The function first fits a Reduced Rank Regression (RRR) communication model
-    from ``signal_x`` to ``signal_y`` and extracts:
-    - potent subspace: orthonormal basis of predictive directions in ``signal_x``
-    - null subspace: orthonormal basis orthogonal to potent directions
-
-    It then iteratively refines the null projection by removing residual shared
-    predictive structure detected between the current null activity and
-    ``signal_y``.
+    Decompose source activity into potent and null subspaces vs a target area.
 
     Parameters
     ----------
@@ -49,56 +39,45 @@ def compute_private_shared_subspaces(
     signal_x : str
         Column name of the source area signal (area A), shape (n_time, n_x).
     signal_y : str
-        Column name of the target area signal (area B), shape (n_time, n_y).
+        Target signal column (n_time, n_y).
     target_rank : int, optional
-        Number of target dimensions from ``signal_y`` to use when fitting RRR
-        (uses ``signal_y[:, :target_rank]``).
+        Use first target_rank target dimensions.
     origin_rank : int, optional
-        Number of source dimensions from ``signal_x`` to use
-        (uses ``signal_x[:, :origin_rank]``).
+        Use first origin_rank source dimensions.
     ranks : array-like, optional
         Candidate ranks to search over when fit_rank=True.
     rank : int, optional
-        Default/initial rank used when fit_rank=False, or as the starting
-        rank for the iterative null-space refinement.
+        Initial rank (and fixed rank if fit_rank=False).
     fit_rank : bool, optional
         Whether to select the optimal rank by cross-validation on the first
         iteration. Subsequent null-space iterations always use fit_rank=False.
     n_iter : int, optional
-        Maximum number of refinement iterations applied to the null subspace.
+        Max null-refinement iterations.
     default_scorer : str, optional
         Scoring metric passed to ``sklearn.model_selection.cross_val_score``.
         Use ``"explained_variance"`` (default) or any other sklearn scorer
         string (e.g. ``"r2"``).
     alpha : float, optional
-        Regularisation strength passed to ``cross_val_semedo_rrr_td``.
+        RRR regularization.
     cv : cross-validation splitter, optional
-        Cross-validation strategy passed to ``cross_val_semedo_rrr_td``.
+        CV splitter.
     reg : float or None, optional
-        Regularization parameter used in ``ReducedRankCommSubspace``.
+        Regularization for ReducedRankCommSubspace.
     err_th : float, optional
-        Refinement stopping threshold. Iteration stops when
-        ``mean(cv_score) - std(cv_score) <= err_th``.
+        Stop when mean(cv_score) - std(cv_score) <= err_th.
     verbose : bool, optional
         If True, print final diagnostics and variance fractions.
 
     Returns
     -------
     td : pd.DataFrame
-        Input DataFrame with two new columns added:
-        - ``'{signal_x}_null_{signal_y}'``  : projections of signal_x onto
-        the private subspace (n_time, n_private_dims) per trial.
-        - ``'{signal_x}_potent_{signal_y}'``: projections of signal_x onto
-        the shared subspace (n_time, n_shared_dims) per trial.
+        Copy with added null and potent projected columns.
     emb_null : np.ndarray, shape (origin_rank, n_private_dims)
-        Composite projection from the truncated source space
-        ``signal_x[:, :origin_rank]`` to the final private subspace.
-        Use as ``new_data_null = new_signal_x[:, :origin_rank] @ emb_null``.
-    emb_potent : np.ndarray, shape (n_x, n_shared_dims)
-        Basis vectors of the shared (potent) subspace in the truncated source
-        space used by the initial decomposition.
+        Composite source->null projection in truncated source space.
+    emb_potent : np.ndarray, shape (origin_rank, n_shared_dims)
+        Potent basis in truncated source space.
     opt_rank : int
-        Final communication rank used in the last RRR step.
+        Rank used in the final RRR step.
     """
     if default_scorer == "explained_variance":
         default_scorer = make_scorer(
@@ -110,7 +89,7 @@ def compute_private_shared_subspaces(
     null_field = f"{signal_x}_null_{signal_y}"
     potent_field = f"{signal_x}_potent_{signal_y}"
 
-    # --- initial decomposition ---
+    # Initial potent/null split.
     r2, opt_rank = cross_val_semedo_rrr_td(
         td=td,
         signal_x=signal_x,
@@ -143,13 +122,13 @@ def compute_private_shared_subspaces(
         target_rank=target_rank,
         null=False,
     )
-    composite_null = emb_null  # accumulate: maps original X-space → null
-    td = project_signal(td, emb_null, signal_x, null_field, rank=origin_rank)  # private
+    composite_null = emb_null
+    td = project_signal(td, emb_null, signal_x, null_field, rank=origin_rank)
     td = project_signal(
         td, emb_potent, signal_x, potent_field, rank=origin_rank
-    )  # shared
+    )
 
-    # --- iterative refinement: remove residual shared signal from null ---
+    # Iteratively remove residual target-predictive structure from null signal.
     current_null = null_field
     for i in trange(n_iter):
         r2, opt_rank = cross_val_semedo_rrr_td(
@@ -166,7 +145,7 @@ def compute_private_shared_subspaces(
         )
 
         if (r2.mean() - r2.std()) <= err_th:
-            tqdm.write(f"Iteration {i + 1}: R² below zero, stopping refinement.")
+            tqdm.write(f"Iteration {i + 1}: score below threshold, stopping refinement.")
             break
         comm_model = ReducedRankCommSubspace(rank=opt_rank, reg=reg)
         emb_null, var_null = compute_embedding_on_td(
@@ -221,16 +200,12 @@ def cross_val_semedo_rrr_td(
     default_scorer: str | Callable = "explained_variance",
 ):
     """
-    Cross-validate reduced-rank prediction between two trial-data fields.
-
-    This helper concatenates trials across time, optionally truncates source and
-    target dimensions, and delegates rank selection/scoring to
-    ``cross_val_semedo_rrr``.
+    Cross-validate RRR between two trial-data fields.
 
     Parameters
     ----------
     td : pd.DataFrame
-        Trial-data DataFrame with array-valued signal columns.
+        Trial-data DataFrame with array-valued signals.
     signal_x : str
         Source signal column name.
     signal_y : str
@@ -238,20 +213,19 @@ def cross_val_semedo_rrr_td(
     target_rank : int
         Number of target dimensions to keep from ``signal_y``.
     origin_rank : int or None, optional
-        Number of source dimensions to keep from ``signal_x``. If None, all
-        source dimensions are used.
+        Number of source dimensions to keep. None means all.
     alpha : float, optional
-        Regularization passed to ``ReducedRankRegressor``.
+        RRR regularization.
     cv : cross-validation splitter, optional
-        Splitter used by ``cross_val_score``.
+        CV splitter.
     fit_rank : bool, optional
-        If True, select rank from ``ranks`` using the 1-SEM rule.
+        If True, choose rank from ranks via 1-SEM rule.
     rank : int, optional
         Default rank used when ``fit_rank=False``.
     ranks : array-like, optional
         Candidate ranks for rank search.
     default_scorer : str or Callable, optional
-        Scorer passed to ``cross_val_score``.
+        Scorer for cross_val_score.
 
     Returns
     -------
@@ -290,11 +264,9 @@ def cross_val_semedo_rrr(
     default_scorer: str | Callable = "explained_variance",
 ):
     """
-    Run cross-validated Reduced Rank Regression with optional rank search.
+    Run cross-validated RRR with optional rank search.
 
-    NaN-containing rows in either ``X`` or ``y`` are removed before fitting.
-    When ``fit_rank=True``, candidate ranks are evaluated and the selected rank
-    is the smallest rank within one SEM of the best mean CV score.
+    Rows with NaNs in X or y are removed before fitting.
 
     Returns
     -------
@@ -337,24 +309,9 @@ def cross_val_semedo_rrr(
 
 def get_opt_rank(rank_list, cv_scores):
     """
-    Calculate the optimal rank from cross-validation scores
-    using the method in Semedo 2019
+    Select rank using the Semedo 2019 1-SEM rule.
 
-    "To find the optimal dimensionality for the RRR model (the value of m),
-    we used 10-fold cross-validation and found the smallest number of dimensions
-    for which predictive performance was within one SEM of the peak performance."
-        - Semedo 2019
-
-    Parameters
-    ----------
-    rank_list : list or 1D array
-        list of ranks that produced the cv_scores
-    cv_scores : n_rank x n_folds matrix or list of 1D arrays of length n_folds
-        cross-validation scores for the different ranks
-
-    Returns
-    -------
-    optimal rank
+    Returns the smallest rank within one SEM of the best mean CV score.
     """
     if isinstance(cv_scores, list):
         cv_scores = np.stack(cv_scores)
@@ -367,7 +324,7 @@ def get_opt_rank(rank_list, cv_scores):
     max_val = np.max(cv_means)
     max_sem = scipy.stats.sem(cv_scores[max_ind, :])
 
-    # see which elements are within 1 SEM of the max score
+    # Ranks within one SEM of the maximum mean score.
     mask = cv_means > (max_val - max_sem)
 
     # Pick the smallest rank within 1 SEM of the best score.
@@ -381,7 +338,7 @@ def variance_in_subspace_df(df, signal, W):
 
 def variance_in_subspace(X, W):
     """
-    Variance in a given subspace
+    Return variance captured by projection basis W.
 
     Parameters
     ----------
@@ -392,7 +349,8 @@ def variance_in_subspace(X, W):
 
     Returns
     -------
-    variance in the subspace
+    float
+        Variance in the subspace spanned by W.
     """
     # Assume W is orthogonal
     W_norm = W / np.linalg.norm(W, axis=0)
@@ -401,11 +359,7 @@ def variance_in_subspace(X, W):
 
 def compute_embedding_on_arrs(arr_a, arr_b, model, null=False):
     """
-    Fit a communication model and return potent or null basis for ``arr_a``.
-
-    Returns an orthonormal basis spanning either:
-    - potent space (``null=False``): orth(model.coef_.T)
-    - null space (``null=True``): null_space(model.coef_.T)
+    Fit model on arrays and return potent basis or its null space.
     """
 
     model.fit(arr_a, arr_b)
@@ -427,7 +381,7 @@ def compute_embedding_on_td(
     null: bool = False,
 ):
     """
-    Concatenate trial arrays, fit embedding model, and return basis + variance.
+    Concatenate trials, fit embedding model, and return basis plus variance.
 
     Returns
     -------
@@ -449,14 +403,13 @@ def project_signal(trial_data_, W, signal, out_fieldname, rank=None):
     Parameters
     ----------
     trial_data_ : pd.DataFrame
-        data in trial_data format
+        Trial-data DataFrame.
     W : np.array
-        projection matrix
-        shape: N x D
+        Projection matrix of shape (N, D).
     signal : str
-        signal to project
+        Signal column to project.
     out_fieldname : str
-        name of the field in which to store the projections
+        Output column name.
     rank : int or None, optional
         Number of source dimensions from ``signal`` to use before projection.
         If None, all dimensions of ``signal`` are used.
@@ -476,11 +429,7 @@ def project_signal(trial_data_, W, signal, out_fieldname, rank=None):
 
 class ReducedRankCommSubspace:
     """
-    Reduced-rank communication subspace model.
-
-    Fits a regularized linear map from source to target and stores the rank-k
-    orthogonal projector onto source directions most predictive of target
-    activity.
+    Reduced-rank communication projector from source to target.
 
     Constructor parameters
     ----------------------
@@ -502,8 +451,7 @@ class ReducedRankCommSubspace:
         """
         Fit reduced-rank communication projector from source to target.
 
-        The model is fit on mean-centered data and stores an orthogonal
-        projector ``projector_mx`` with rank ``self.rank``.
+        Uses mean-centered data and stores orthogonal projector_mx.
 
         Parameters
         ----------
