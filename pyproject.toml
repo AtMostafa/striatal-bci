@@ -26,6 +26,9 @@ dependencies = [
     "pypdf2",
     "pyaldata @ git+https://github.com/BeNeuroLab/pyaldata.git@AI-refactor",
     "bnd @ git+https://github.com/AtMostafa/bnd.git",
+    "cutensor-cu12>=2.6.0",
+    "nvidia-nccl-cu12>=2.30.4",
+    "cupy-cuda12x[ctk]>=14,<15",
 ]
 
 [tool.setuptools.packages.find]

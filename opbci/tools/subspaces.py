@@ -8,7 +8,7 @@ from tqdm import tqdm, trange
 import scipy
 from sklearn.model_selection import KFold, cross_val_score
 from sklearn.metrics import r2_score, explained_variance_score, make_scorer
-from .similarity import ReducedRankRegressor
+from .similarity import ReducedRankRegressorCUPY
 
 
 def compute_private_shared_subspaces(
@@ -90,7 +90,7 @@ def compute_private_shared_subspaces(
     potent_field = f"{signal_x}_potent_{signal_y}"
 
     # Initial potent/null split.
-    r2, opt_rank = cross_val_semedo_rrr_td(
+    r2_init, opt_rank = cross_val_semedo_rrr_td(
         td=td,
         signal_x=signal_x,
         signal_y=signal_y,
@@ -113,6 +113,7 @@ def compute_private_shared_subspaces(
         target_rank=target_rank,
         null=True,
     )
+    var_null = var_null_init
     emb_potent, var_potent = compute_embedding_on_td(
         td,
         signal_x,
@@ -155,35 +156,35 @@ def compute_private_shared_subspaces(
         td = project_signal(td, emb_null, current_null, current_null)
 
     if verbose:
-        print("==========\nDiagnostics:\n")
-        r2, opt_rank = cross_val_semedo_rrr_td(
-            td=td,
-            signal_x=signal_x,
-            signal_y=signal_y,
-            target_rank=target_rank,
-            rank=opt_rank,
-            fit_rank=False,
-        )
-        print(f"Final Prediction R2 = {r2.mean():.4f}")
-        total_var = variance_in_subspace(
-            np.concatenate(td[signal_x].values),
-            np.eye(np.stack(td[signal_x].values).shape[-1]),
-        )
-        total_var_origin_rank = variance_in_subspace(
-            np.concatenate(td[signal_x].values)[:, :origin_rank], np.eye(origin_rank)
-        )
-        print(f"Total {signal_x} var:         {total_var:.2f}")
-        print(f"Fraction Potent (dim: {opt_rank}) var:    {var_potent / total_var:.3f}")
+        print("\n\n==========Diagnostics:==========")
         try:
-            print(
-                f"Fraction Null (dim: {np.stack(td[null_field].values).shape[-1]}) var: {var_null / total_var:.3f}"
+            r2, opt_rank = cross_val_semedo_rrr_td(
+                td=td,
+                signal_x=signal_x,
+                signal_y=signal_y,
+                target_rank=target_rank,
+                rank=opt_rank,
+                fit_rank=False,
             )
-        except:
-            pass
-        print(f"Fraction Null init var: {var_null_init / total_var:.3f}")
-        print(f"Fraction {signal_x} var: {total_var_origin_rank / total_var:.3f}")
-
-    return td, composite_null, emb_potent, opt_rank
+            print(f"initial r2{r2_init}")
+            print(f"Final Prediction R2 = {r2.mean():.4f} and opt-rank={opt_rank}")
+            input_data_conc = np.concatenate(td[signal_x].values)
+            total_var = variance_in_subspace(
+                input_data_conc,
+                np.eye(input_data_conc.shape[-1]),
+            )
+            total_var_origin_rank = variance_in_subspace(
+                input_data_conc[:, :origin_rank], np.eye(origin_rank)
+            )
+            print(f"Total {signal_x} var: {total_var:.2f}")
+            print(f"Fraction Potent (dim: {opt_rank}) var: {var_potent / total_var:.3f}")
+            print(f"Fraction Null (dim: {td[null_field].iloc[0].shape[-1]}) var: {var_null / total_var:.3f}")
+            print(f"Fraction Null init var: {var_null_init / total_var:.3f}")
+            print(f"Fraction {signal_x} var: {total_var_origin_rank / total_var:.3f}")
+        except Exception as e:
+            print(f"error: {str(e)}")
+        finally:
+            return td, composite_null, emb_potent, opt_rank
 
 
 def cross_val_semedo_rrr_td(
@@ -250,7 +251,6 @@ def cross_val_semedo_rrr_td(
         default_scorer=default_scorer,
     )
     return r2, opt_rank
-    # print(r2.mean(), opt_rank)
 
 
 def cross_val_semedo_rrr(
@@ -283,7 +283,7 @@ def cross_val_semedo_rrr(
     if fit_rank:
         cv_scores = [
             cross_val_score(
-                ReducedRankRegressor(rank, alpha),
+                ReducedRankRegressorCUPY(rank, alpha),
                 X,
                 y,
                 cv=cv,
@@ -297,7 +297,7 @@ def cross_val_semedo_rrr(
         opt_rank = default_rank
 
     r2 = cross_val_score(
-        ReducedRankRegressor(rank=opt_rank, reg=alpha),
+        ReducedRankRegressorCUPY(rank=opt_rank, reg=alpha),
         X,
         y,
         cv=cv,
@@ -329,11 +329,6 @@ def get_opt_rank(rank_list, cv_scores):
 
     # Pick the smallest rank within 1 SEM of the best score.
     return np.min(rank_list[mask])
-
-
-def variance_in_subspace_df(df, signal, W):
-    """Compute variance captured by ``W`` for a trial-data signal column."""
-    return variance_in_subspace(np.concatenate(df[signal].values), W)
 
 
 def variance_in_subspace(X, W):
@@ -393,7 +388,7 @@ def compute_embedding_on_td(
     arr_a = np.concatenate(td[signal_x].values)[:, :origin_rank]
     arr_b = np.concatenate(td[signal_y].values)[:, :target_rank]
     emb = compute_embedding_on_arrs(arr_a, arr_b, model, null)
-    return emb, variance_in_subspace_df(td, signal_x, emb)
+    return emb, variance_in_subspace(arr_a, emb)
 
 
 def project_signal(trial_data_, W, signal, out_fieldname, rank=None):
