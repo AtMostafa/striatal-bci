@@ -2,5 +2,5 @@
     "git.autofetch": "all",
     "jupyter.kernelLaunchTimeout": 120,
     "cSpell.enabled": false,
-    "notebook.experimental.outputScrolling": true
+    "notebook.output.scrolling": true
 }
