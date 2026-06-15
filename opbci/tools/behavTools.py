@@ -21,7 +21,9 @@ def p_lick_before_cm(df0:pd.DataFrame, min_time = 5, max_time = 0, win= 0.5):
     min_time = abs(min_time)
     max_time = abs(max_time)
     win = abs(win)
-    # Remove trials shorter than 1s
+    # Remove trials without idx_cursor_match
+    df0 = df0[df0["idx_cursor_match"].map(len).eq(1)]
+    # remove trials with shorter than 1s cursor match
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
 
     # Extract scalar per trial (idx_cursor_match may be stored as a 1-element array)
@@ -65,7 +67,9 @@ def p_lick_before_reward(df0:pd.DataFrame, min_time = 5, win= 0.5):
     binsize = df0.bin_size[0]
     min_time = abs(min_time)
     win = abs(win)
-    # Remove trials shorter than 1s
+    # Remove trials without idx_cursor_match
+    df0 = df0[df0["idx_cursor_match"].map(len).eq(1)]
+    # remove trials with shorter than 1s cursor match
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
     df0 = pyal.select_trials(df0, "reward == True")
 
@@ -175,6 +179,9 @@ def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0, n_re
     n_repeats: number of times to repeat the entire procedure 
     """
     # Remove trials shorter than 1s, consistent with `p_lick_before_cm`
+    # Remove trials without idx_cursor_match
+    df0 = df0[df0["idx_cursor_match"].map(len).eq(1)]
+    # remove trials with shorter than 1s cursor match
     df0 = pyal.select_trials(df0, "idx_cursor_match > (1 / bin_size)")
 
     binsize = df0.bin_size[0]
