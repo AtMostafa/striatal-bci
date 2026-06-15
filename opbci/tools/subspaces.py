@@ -6,7 +6,7 @@ import numpy as np
 from collections.abc import Callable
 from tqdm import tqdm, trange
 import scipy
-from sklearn.model_selection import KFold, cross_val_score
+from sklearn.model_selection import GroupKFold, cross_val_score
 from sklearn.metrics import r2_score, explained_variance_score, make_scorer
 from .similarity import ReducedRankRegressorCUPY
 
@@ -23,7 +23,7 @@ def compute_private_shared_subspaces(
     n_iter=8,
     default_scorer="explained_variance",
     alpha=0,
-    cv=KFold(10, shuffle=False),
+    cv=GroupKFold(n_splits=10),
     reg=None,
     err_th=0.01,
     verbose=True,
@@ -163,8 +163,12 @@ def compute_private_shared_subspaces(
                 signal_x=signal_x,
                 signal_y=signal_y,
                 target_rank=target_rank,
+                origin_rank=origin_rank,
+                alpha=alpha,
+                cv=cv,
                 rank=opt_rank,
                 fit_rank=False,
+                default_scorer=default_scorer,
             )
             print(f"initial r2: {r2_init}")
             print(f"Final Prediction R2 = {r2.mean():.4f} and opt-rank={opt_rank}")
@@ -194,7 +198,7 @@ def cross_val_semedo_rrr_td(
     target_rank,
     origin_rank=None,
     alpha=100,
-    cv=KFold(5, shuffle=False),
+    cv=GroupKFold(n_splits=10),
     fit_rank=False,
     rank=10,
     ranks=np.arange(2, 40, step=2),
@@ -218,7 +222,10 @@ def cross_val_semedo_rrr_td(
     alpha : float, optional
         RRR regularization.
     cv : cross-validation splitter, optional
-        CV splitter.
+        CV splitter. With a group-aware splitter (e.g. ``GroupKFold``, the
+        default) folds are split by trial so every time bin of a trial stays
+        in a single fold, measuring across-trial generalization rather than
+        leaking within-session drift across contiguous time blocks.
     fit_rank : bool, optional
         If True, choose rank from ranks via 1-SEM rule.
     rank : int, optional
@@ -240,6 +247,11 @@ def cross_val_semedo_rrr_td(
     else:
         X = np.concatenate(td[signal_x].values)[:, :origin_rank]
     y = np.concatenate(td[signal_y].values)[:, :target_rank]
+    # Group label per time bin = its trial index, so group-aware CV splitters
+    # keep each trial intact within a fold.
+    groups = np.concatenate(
+        [np.full(len(arr), i) for i, arr in enumerate(td[signal_x].values)]
+    )
     r2, opt_rank = cross_val_semedo_rrr(
         X,
         y,
@@ -249,6 +261,7 @@ def cross_val_semedo_rrr_td(
         ranks=ranks,
         cv=cv,
         default_scorer=default_scorer,
+        groups=groups,
     )
     return r2, opt_rank
 
@@ -257,16 +270,23 @@ def cross_val_semedo_rrr(
     X,
     y,
     alpha=0,
-    cv=KFold(5, shuffle=False),
+    cv=GroupKFold(n_splits=5),
     fit_rank=False,
     ranks=np.arange(2, 40, step=2),
     default_rank=10,
     default_scorer: str | Callable = "explained_variance",
+    groups=None,
 ):
     """
     Run cross-validated RRR with optional rank search.
 
     Rows with NaNs in X or y are removed before fitting.
+
+    Parameters
+    ----------
+    groups : array-like or None, optional
+        Per-row group labels passed to ``cross_val_score`` for group-aware CV
+        splitters (e.g. trial index for ``GroupKFold``). Masked alongside X/y.
 
     Returns
     -------
@@ -280,12 +300,15 @@ def cross_val_semedo_rrr(
     # Apply mask
     X = X[mask]
     y = y[mask]
+    if groups is not None:
+        groups = np.asarray(groups)[mask]
     if fit_rank:
         cv_scores = [
             cross_val_score(
                 ReducedRankRegressorCUPY(rank, alpha),
                 X,
                 y,
+                groups=groups,
                 cv=cv,
                 scoring=default_scorer,
             )
@@ -300,6 +323,7 @@ def cross_val_semedo_rrr(
         ReducedRankRegressorCUPY(rank=opt_rank, reg=alpha),
         X,
         y,
+        groups=groups,
         cv=cv,
         scoring=default_scorer,
     )
