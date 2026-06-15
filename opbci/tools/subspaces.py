@@ -166,7 +166,7 @@ def compute_private_shared_subspaces(
                 rank=opt_rank,
                 fit_rank=False,
             )
-            print(f"initial r2{r2_init}")
+            print(f"initial r2: {r2_init}")
             print(f"Final Prediction R2 = {r2.mean():.4f} and opt-rank={opt_rank}")
             input_data_conc = np.concatenate(td[signal_x].values)
             total_var = variance_in_subspace(
