@@ -170,21 +170,28 @@ def compute_private_shared_subspaces(
                 fit_rank=False,
                 default_scorer=default_scorer,
             )
-            print(f"initial r2: {r2_init}")
-            print(f"Final Prediction R2 = {r2.mean():.4f} and opt-rank={opt_rank}")
+            print(f"{signal_x} -> {signal_y} prediction, CV scores: {r2_init}")
+            print(f"prediction, after refinement @rank {opt_rank}: {r2.mean():.4f}")
             input_data_conc = np.concatenate(td[signal_x].values)
             total_var = variance_in_subspace(
                 input_data_conc,
                 np.eye(input_data_conc.shape[-1]),
             )
             total_var_origin_rank = variance_in_subspace(
-                input_data_conc[:, :origin_rank], np.eye(origin_rank)
+                input_data_conc[:, :origin_rank],
+                np.eye(origin_rank)
             )
-            print(f"Total {signal_x} var: {total_var:.2f}")
-            print(f"Fraction Potent (dim: {opt_rank}) var: {var_potent / total_var:.3f}")
-            print(f"Fraction Null (dim: {td[null_field].iloc[0].shape[-1]}) var: {var_null / total_var:.3f}")
-            print(f"Fraction Null init var: {var_null_init / total_var:.3f}")
-            print(f"Fraction {signal_x} var: {total_var_origin_rank / total_var:.3f}")
+            n_total_dims = input_data_conc.shape[-1]
+            n_null_dims = td[null_field].iloc[0].shape[-1]
+            print(f"Total {signal_x} variance (all {n_total_dims} dims): {total_var:.2f}")
+            print(f"Frac. of {signal_x} variance in the potent subspace, {opt_rank} dims): "
+                f"{var_potent / total_var:.3f}")
+            print(f"Frac. of {signal_x} variance in the null subspace, {n_null_dims} dims, after refinement): "
+                f"{var_null / total_var:.3f}")
+            print(f"Frac. of {signal_x} variance in the null subspace "
+                f"(before refinement): {var_null_init / total_var:.3f}")
+            print(f"Frac. of {signal_x} variance retained in the first {origin_rank} "
+                f"dims analyzed: {total_var_origin_rank / total_var:.3f}")
         except Exception as e:
             print(f"error: {str(e)}")
         finally:
@@ -312,7 +319,7 @@ def cross_val_semedo_rrr(
                 cv=cv,
                 scoring=default_scorer,
             )
-            for rank in tqdm(ranks)
+            for rank in ranks
         ]
 
         opt_rank = get_opt_rank(ranks, cv_scores)
