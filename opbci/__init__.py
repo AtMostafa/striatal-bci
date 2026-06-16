@@ -17,6 +17,7 @@ from .tools import (
     latents,
     subspaces
 )
+from .tools.cacheTools import session_cache
 
 __all__ = [
     "params",
@@ -35,7 +36,8 @@ __all__ = [
     "bciSimTools",
     "frbciTools",
     "latents",
-    "subspaces"
+    "subspaces",
+    "session_cache"
 ]
 
 from cycler import cycler

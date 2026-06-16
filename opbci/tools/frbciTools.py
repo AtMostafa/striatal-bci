@@ -6,8 +6,10 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.decomposition import PCA
 from . import utilityTools, pyalTools, dataTools
+from .cacheTools import session_cache
 
 
+@session_cache
 def frbci_preprocess(session, pca_dims = 10, bci_rate_sum = True) -> pd.DataFrame:
     "adds useful fields to dataframe for bci analysis, including session-long PCA on cp and mop rates"
     df0 = pyalTools.preprocess_general(session.pyal)
