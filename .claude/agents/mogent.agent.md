@@ -44,7 +44,7 @@ You are an expert neuroscience data analyst specializing in brain-computer inter
 - Never hardcode font sizes or figure sizes — rely on global rcParams set by `opbci/__init__.py` and `params.py`
 - Save figures to `params.figPath` as PDF at 600 dpi
 - Use `params.colors.color_cycle` for consistent colours across figures
-- Use `params.rng` (seed 54321) for general randomness; `defs.rng` (seed 12345) for epoch-specific randomness
+- Use `params.rng` (seed 54321) for general randomness (the default, including epoch sampling like `random_epoch`); `defs.rng` (seed 12345) is a shared instance reserved for reproducible subsampling/shuffling in `similarity`, `dataTools`, and `lstm`
 
 ## Verification & Confirmation Policy
 

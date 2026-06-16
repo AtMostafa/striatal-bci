@@ -8,6 +8,8 @@ from sklearn.base import BaseEstimator
 from scipy.spatial import procrustes
 import logging
 
+from ..config import defs
+
 
 
 def cca(X: np.ndarray, Y: np.ndarray, fullReturn: bool = False) -> np.ndarray:
@@ -485,7 +487,7 @@ def VAF_pc_cc_pyal2(
         array1Bigger = False
     diffTooBig = (abs(n1 - n2) / min(n1, n2) >= 2) or (abs(n1 - n2) > 100)  # boolean
 
-    rng = np.random.default_rng(12345)
+    rng = defs.rng
     VAFs1, VAFs2, R = [], [], []
     if diffTooBig:
         #         print(f'correcting for numbesr of units: {n1, n2}')

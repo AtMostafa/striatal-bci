@@ -3,7 +3,9 @@ import numpy as np
 import torch
 from sklearn.metrics import r2_score
 
-rng = np.random.default_rng(np.random.SeedSequence(12345))
+from ..config import defs
+
+rng = defs.rng
 
 def custom_r2_func(y_true, y_pred):
     "$R^2$ value as squared correlation coefficient, as per Gallego, NN 2020"

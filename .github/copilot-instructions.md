@@ -188,7 +188,7 @@ bci_session(name)             # Lazy-loads .pyal, .df (logs), .chmap, .config
 - Always import with `import opbci` then access tools via `opbci.dataTools`, `opbci.frbciTools`, etc. (or use the shorthand imports shown in `__init__`).
 - Use `pyaldata` (imported as `pyal`) for trial selection, epoch restriction, signal concatenation, and dimensionality reduction.
 - Loop over sessions with `profile.get_filt_sessions(animal=..., has_feedback=True, ...)`.
-- Wrap session loops in `try/except` + `tqdm.write()` to skip bad sessions gracefully.
+- For multi-session analyses, default to `joblib.Parallel(n_jobs=-1, verbose=5)` + `delayed(worker_fn)`. Worker functions must be self-contained (all imports inside the function body — loky spawns fresh processes that don't inherit notebook state) and return error tuples like `(None, str(e), session_name)` to skip bad sessions. A sequential `try/except` + `tqdm.write()` loop is fine for quick/debug runs.
 - Save figures to `params.figPath` (= `opbci/pdfs/`) as PDF at 600 dpi.
 - Use `params.colors.color_cycle` for consistent plot colours.
 - **Never hardcode font specifics or any sizes** (e.g. `fontsize=8`, `figsize=(8,4)`). Rely on the global `matplotlib` rcParams set in `opbci/__init__.py` and `params.py` for consistent styling.
@@ -200,14 +200,14 @@ uv venv && source .venv/bin/activate
 uv pip install -e .           # editable install of opbci + deps (pyaldata, bnd from GitHub)
 ```
 
-Dependencies: Python ≥ 3.13, numpy, pandas, scipy, scikit-learn, matplotlib, pyaldata (BeNeuroLab fork), bnd (BeNeuroLab).
+Dependencies: Python ≥ 3.13, numpy, pandas, scipy, scikit-learn, matplotlib, pyaldata (`AtMostafa/pyaldata`), bnd (`AtMostafa/bnd`) — both pulled from GitHub on the default branch (see `pyproject.toml`).
 
 ## Important Gotchas
 
-- `src/` is **git-ignored** — it contains local vendored copies of `bnd` and `pyaldata`; the actual deps are installed from GitHub via pip.
+- `src/` is **git-ignored** — it contains local vendored copies of `bnd` and `pyaldata`; the actual deps are installed from the `AtMostafa` GitHub forks via pip.
 - `opbci-profile.xlsx` is git-ignored and fetched from RDS on first use by `profileTools.profile()`.
 - Some sessions have **mid-session BCI channel changes** handled by hardcoded corrections in `frbciTools.change_bci_channels()`.
-- Two separate seeded RNGs exist: `params.rng` (seed 54321) for general use and `defs.rng` (seed 12345) — use the appropriate one.
+- Two separate seeded RNGs exist: `params.rng` (seed 54321) for general use (the default), and `defs.rng` (seed 12345), a shared module-level instance used for reproducible subsampling/shuffling in `similarity`, `dataTools`, and `lstm`. Note `defs.rng` is stateful and shared, so its draws depend on call order across those modules.
 - `defs.trial_epoch()` returns everything in a trial *up to* cursor match (not including post-match).
 - `defs.cm_timeseries(trial)` returns a boolean array marking the **cursor-match hold period** (`[idx_cursor_match, idx_reward)`) as `True`. Both events must be present; returns all-False otherwise. Use with `df.apply(defs.cm_timeseries, axis=1)`.
 - `defs.random_epoch(win_len)` is a **factory** — it returns an epoch function suitable for `pyal.restrict_to_interval(..., epoch_fun=defs.random_epoch(cm_win_len))`. It draws a uniformly random start position from `params.rng` so results are reproducible.

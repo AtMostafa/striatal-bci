@@ -19,7 +19,7 @@ uv sync                                   # sync env to pyproject.toml
 uv sync --upgrade-package pyaldata        # update a single package
 ```
 
-Two key dependencies are pulled from GitHub: `pyaldata` (BeNeuroLab fork, `AI-refactor` branch) and `bnd` (AtMostafa fork). The `src/` directory contains local vendored copies but is git-ignored — the installed versions come from GitHub.
+Two key dependencies are pulled from GitHub (see `pyproject.toml`): `pyaldata` (`AtMostafa/pyaldata`) and `bnd` (`AtMostafa/bnd`), both tracking the default branch. The `src/` directory contains local vendored copies but is git-ignored — the installed versions come from GitHub.
 
 No automated test or lint commands are configured; this is a research/notebook codebase.
 
@@ -93,7 +93,7 @@ state: [   trial / hold period        ][ CM hold ][ reward / ITI  ]
   - `session.bin_size` — same as above, in seconds.
   - `df['bin_size'][0]` — neural binning (0.01 s raw; `defs.BIN_SIZE` = 0.03 s only after running `combine_time_bins`).
 - Some sessions have mid-session BCI channel changes corrected in `frbciTools.change_bci_channels()`.
-- Two seeded RNGs: Use `params.rng` (54321).
+- Two seeded RNGs: `params.rng` (seed 54321) for general randomness (the default), and `defs.rng` (seed 12345), a shared instance used for reproducible subsampling/shuffling in `similarity`, `dataTools`, and `lstm`.
 - `defs.random_epoch(win_len)` is a **factory** returning an epoch function; uses `params.rng`.
 - CM vs non-CM classification: include all **non-catch** trials (not only rewarded). Non-rewarded trials supply additional negative examples; filtering to `reward == False` only would yield zero positives.
 - Do not use `idx_reward` or `trial_length` as the CM upper bound — `idx_reward` defines the exclusive end; bins after it are reward/ITI, not CM.
@@ -107,4 +107,4 @@ state: [   trial / hold period        ][ CM hold ][ reward / ITI  ]
 ## Notebook patterns
 
 - Iterate sessions via `profile.get_filt_sessions(animal=..., has_feedback=True, ...)`.
-- Wrap session loops in `try/except` + `tqdm.write()` to skip bad sessions.
+- For multi-session analyses, default to `joblib.Parallel(n_jobs=-1, verbose=5)` + `delayed(worker_fn)`. The worker function must be self-contained (import all modules internally — loky spawns fresh processes that don't inherit notebook state) and return error tuples like `(None, str(e), session_name)` to skip bad sessions gracefully. A sequential `try/except` + `tqdm.write()` loop is fine for quick/debug runs.

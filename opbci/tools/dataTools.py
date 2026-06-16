@@ -13,6 +13,7 @@ import bnd
 
 from . import logTools, fileTools, read_npx
 from .. import params
+from ..config import defs
 
 
 class bci_session:
@@ -317,7 +318,7 @@ def get_data_array(data_list: list[pd.DataFrame], epoch: Callable =None , area: 
     # pre-allocating the data matrix
     AllData = np.empty((len(data_list), len(target_ids), n_shared_trial, n_timepoints, model.n_components))
 
-    rng = np.random.default_rng(12345)
+    rng = defs.rng
     for session, df in enumerate(data_list):
         df_ = pyal.restrict_to_interval(df, epoch_fun=epoch) if epoch is not None else df
         rates = np.concatenate(df_[field].values, axis=0)

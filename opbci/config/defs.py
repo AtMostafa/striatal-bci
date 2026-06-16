@@ -3,6 +3,10 @@ import pyaldata as pyal
 
 from .. import params
 
+# Canonical seeded RNG (seed 12345) for reproducible subsampling/shuffling,
+# distinct from params.rng (seed 54321). Shared module-level instance.
+rng = np.random.default_rng(np.random.SeedSequence(12345))
+
 _example = (
     "js2p0_tbytSpkHandJsTrj10msBin_WR38_052219_ss.p",
     "js2p0_tbytSpkHandJsTrj10msBin_WR40_081919_ss.p",
