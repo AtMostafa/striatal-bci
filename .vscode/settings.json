@@ -2,5 +2,11 @@
     "git.autofetch": "all",
     "jupyter.kernelLaunchTimeout": 120,
     "cSpell.enabled": false,
-    "notebook.output.scrolling": true
+    "notebook.output.scrolling": true,
+    "terminal.integrated.env.linux": {
+        "PYDEVD_WARN_SLOW_RESOLVE_TIMEOUT": "5"
+    },
+    "jupyter.runStartupCommands": [
+        "import os; os.environ['PYDEVD_WARN_SLOW_RESOLVE_TIMEOUT'] = '5'"
+    ]
 }
