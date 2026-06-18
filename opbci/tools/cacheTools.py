@@ -54,8 +54,11 @@ def session_cache(_func=None, *, cache_name=None, session_arg=0, verbose=False):
       3. the function's source code matches the version stored in the pickle.
     Otherwise the function is rerun and the pickle is overwritten.
 
-    The wrapped function gains a ``force_recompute=True`` keyword to bypass the
-    cache and refresh it.
+    The wrapped function gains two keywords:
+      - ``force_recompute=True`` bypasses the read but still refreshes (writes)
+        the cache.
+      - ``no_cache=True`` skips caching altogether: neither reads nor writes the
+        pickle, just runs the function and returns its result.
 
     Parameters
     ----------
@@ -84,6 +87,10 @@ def session_cache(_func=None, *, cache_name=None, session_arg=0, verbose=False):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             force = kwargs.pop("force_recompute", False)
+            no_cache = kwargs.pop("no_cache", False)
+
+            if no_cache:
+                return func(*args, **kwargs)
 
             if session_param in kwargs:
                 session = kwargs[session_param]

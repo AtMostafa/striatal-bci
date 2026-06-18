@@ -22,6 +22,7 @@ src/                    # Vendored forks (git-ignored): bnd, pyaldata
 | Module | Role |
 |---|---|
 | `dataTools` | `bci_session` class — lazy-loads logs, pyaldata, channel map, config for a session |
+| `cacheTools` | `session_cache` decorator — disk-caches a session-based function's output to a pickle in the session dir |
 | `frbciTools` | `frbci_preprocess()` — main analysis pipeline; `get_bci_area()` — identifies BCI region |
 | `pyalTools` | Extends `pyaldata`: trial conversion, preprocessing, PCA, log resampling |
 | `profileTools` | `profile` class — loads session metadata from Excel, filters sessions by criteria |
@@ -207,6 +208,7 @@ Dependencies: Python ≥ 3.13, numpy, pandas, scipy, scikit-learn, matplotlib, p
 - `src/` is **git-ignored** — it contains local vendored copies of `bnd` and `pyaldata`; the actual deps are installed from the `AtMostafa` GitHub forks via pip.
 - `opbci-profile.xlsx` is git-ignored and fetched from RDS on first use by `profileTools.profile()`.
 - Some sessions have **mid-session BCI channel changes** handled by hardcoded corrections in `frbciTools.change_bci_channels()`.
+- `frbci_preprocess()` (and any `@session_cache`-decorated function) disk-caches its result to a pickle in the session dir; the cache is invalidated automatically if the call params or the function source change. To override per-call: pass `force_recompute=True` to ignore the existing cache and rewrite it, or `no_cache=True` to skip the cache entirely (no read, no write).
 - Two separate seeded RNGs exist: `params.rng` (seed 54321) for general use (the default), and `defs.rng` (seed 12345), a shared module-level instance used for reproducible subsampling/shuffling in `similarity`, `dataTools`, and `lstm`. Note `defs.rng` is stateful and shared, so its draws depend on call order across those modules.
 - `defs.trial_epoch()` returns everything in a trial *up to* cursor match (not including post-match).
 - `defs.cm_timeseries(trial)` returns a boolean array marking the **cursor-match hold period** (`[idx_cursor_match, idx_reward)`) as `True`. Both events must be present; returns all-False otherwise. Use with `df.apply(defs.cm_timeseries, axis=1)`.
