@@ -22,7 +22,7 @@ dependencies = [
     "ipympl",
     "ipywidgets",
     "opencv-python",
-    "pypdf2",
+    "pypdf",
     "pyaldata @ git+https://github.com/AtMostafa/pyaldata.git",
     "bnd @ git+https://github.com/AtMostafa/bnd.git",
     "cutensor-cu12>=2.6.0",
