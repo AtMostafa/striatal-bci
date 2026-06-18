@@ -13,6 +13,7 @@ Please read the comments for that function. Use of
 the 'meta' dictionary will make your data handling
 much easier!
 """
+import warnings
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
@@ -376,7 +377,7 @@ def ExtractDigital(rawData, meta, firstSamp, lastSamp, dwReq = 0, dLineList = (6
         digArray[i, :] = bitWiseData[targI, :]
     return(digArray)
 
-def sync_ch_rising_edge_idx(bin_path: str | Path, chunk_size_to_check_s: float = 60) -> tuple[int, int]:
+def sync_ch_rising_edge_idx(bin_path: str | Path, chunk_size_to_check_s: float = 60) -> tuple[int, int | None]:
     """
     This function will return the sample index of the FIRST and LAST rising edge of the sync channel
     """
@@ -400,19 +401,23 @@ def sync_ch_rising_edge_idx(bin_path: str | Path, chunk_size_to_check_s: float =
     rising_frames1 = np.where(diff > 0)[0] + 1
     first_rising_edge_sample = int(rising_frames1[0])
 
-    clk2 = ExtractDigital(
-        rawData = rawfile_memmap,  # g1
-        meta = meta,
-        firstSamp = -sample_size,  # 60 seconds of data
-        lastSamp = -2,
-    ).squeeze()
+    try:
+        clk2 = ExtractDigital(
+            rawData = rawfile_memmap,  # g1
+            meta = meta,
+            firstSamp = -sample_size,  # 60 seconds of data
+            lastSamp = -2,
+        ).squeeze()
 
-    threshold = np.mean(clk2)
-    sign = np.sign(clk2 - threshold)
-    diff = np.diff(sign)
-    rising_frames2 = np.where(diff > 0)[0] + 1
-    last_rising_edge_sample = int(rising_frames2[-1])
-    last_rising_edge_session = int(rawfile_memmap.shape[1] - sample_size + last_rising_edge_sample)
+        threshold = np.mean(clk2)
+        sign = np.sign(clk2 - threshold)
+        diff = np.diff(sign)
+        rising_frames2 = np.where(diff > 0)[0] + 1
+        last_rising_edge_sample = int(rising_frames2[-1])
+        last_rising_edge_session = int(rawfile_memmap.shape[1] - sample_size + last_rising_edge_sample)
+    except Exception as e:
+        last_rising_edge_session = None
+        warnings.warn(f"failed to measure `last_rising_edge_session`: error:{e}")
 
     return first_rising_edge_sample, last_rising_edge_session
 
