@@ -194,8 +194,7 @@ def compute_private_shared_subspaces(
                 f"dims analyzed: {total_var_origin_rank / total_var:.3f}")
         except Exception as e:
             print(f"error: {str(e)}")
-        finally:
-            return td, composite_null, emb_potent, opt_rank
+    return td, composite_null, emb_potent, opt_rank
 
 
 def cross_val_semedo_rrr_td(
