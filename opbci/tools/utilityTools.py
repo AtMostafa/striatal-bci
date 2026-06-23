@@ -4,6 +4,8 @@ import os, time
 from functools import wraps
 import subprocess
 from pathlib import Path
+from io import BytesIO
+import pypdf as ppdf
 
 
 def get_repo_root() -> Path:
@@ -104,3 +106,16 @@ def report(func):
         print(f'Executed: `{func.__name__}` in {time.time() - start:.1f}s')
         return out
     return inner
+
+def figs_to_pdf(figs, pdf_path):
+    """Assemble matplotlib figures into one multi-page PDF using pypdf."""
+    writer = ppdf.PdfWriter()
+    for fig in figs:
+        buf = BytesIO()
+        fig.savefig(buf, format='pdf', dpi=600)
+        plt.close(fig)
+        buf.seek(0)
+        for page in ppdf.PdfReader(buf).pages:
+            writer.add_page(page)
+    with open(pdf_path, 'wb') as f:
+        writer.write(f)
