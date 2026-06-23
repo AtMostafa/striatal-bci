@@ -103,6 +103,8 @@ state: [   trial / hold period        ][ CM hold ][ reward / ITI  ]
 - Global matplotlib rcParams are set in `opbci/__init__.py`. **Do not hardcode `fontsize=...` or `figsize=(...)`** — rely on rcParams and `params.panels` / `params.colors`.
 - Backend defaults to `PDF`; save figures to `params.figPath` (= `opbci/pdfs/`) as PDF at 600 dpi.
 - Use `params.colors.color_cycle` for consistent palette.
+- **Plot functions always take `ax` as a required first argument** (`def plot_x(ax, ...)`); the caller creates the figure/axes. Do not create axes inside the plot function.
+- **Never use `alpha < 1`** in plots — distinguish overlapping elements by color, marker, or z-order instead.
 
 ## Notebook patterns
 

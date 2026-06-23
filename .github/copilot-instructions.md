@@ -193,6 +193,8 @@ bci_session(name)             # Lazy-loads .pyal, .df (logs), .chmap, .config
 - Save figures to `params.figPath` (= `opbci/pdfs/`) as PDF at 600 dpi.
 - Use `params.colors.color_cycle` for consistent plot colours.
 - **Never hardcode font specifics or any sizes** (e.g. `fontsize=8`, `figsize=(8,4)`). Rely on the global `matplotlib` rcParams set in `opbci/__init__.py` and `params.py` for consistent styling.
+- **Plot functions always take `ax` as a required first argument** (`def plot_x(ax, ...)`); the caller creates the figure/axes. Never create the axes inside the plot function.
+- **Never use `alpha < 1`** in plots — distinguish overlapping elements by colour, marker, or z-order instead.
 
 ## Development Setup
 
