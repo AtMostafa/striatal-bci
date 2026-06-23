@@ -329,6 +329,82 @@ def procrustes_wrapper(A: np.ndarray, B: np.ndarray, fullReturn=False):
     return U, V, CCs
 
 
+def bures_wasserstein_distance(A: np.ndarray, B: np.ndarray, normalize: bool =True) -> float:
+    """
+    Closed-form 2-Wasserstein (Bures) distance between two covariance matrices, i.e. the
+    Wasserstein-2 distance between the zero-mean Gaussians N(0, A) and N(0, B):
+
+        d(A, B)^2 = tr(A) + tr(B) - 2 * tr( (A^{1/2} B A^{1/2})^{1/2} )
+
+    `A` and `B` must be symmetric positive-semidefinite (e.g. neural covariance matrices) and
+    of the same shape. The distance is symmetric, zero iff A == B, and is well defined for
+    rank-deficient (PSD) inputs (no matrix inversion required).
+
+    The raw distance is unbounded above and scales with the overall variance (trace) of the
+    matrices, so values are not comparable across populations of different size/firing level.
+    With ``normalize='unit_trace'`` each matrix is rescaled to unit trace first, which removes
+    the gain difference and bounds the result to ``[0, sqrt(2)]`` (the quantum Bures distance:
+    0 = identical shape, sqrt(2) = orthogonal supports). See `bures_wasserstein_bounds` for the
+    trace-based bounds on the un-normalized distance.
+
+    Parameters
+    ----------
+    A, B : np.ndarray
+        (n_features x n_features) symmetric PSD covariance matrices.
+    normalize : {None, 'unit_trace'}, optional
+        If 'unit_trace', rescale each matrix to unit trace before computing the distance,
+        giving a result in [0, sqrt(2)] that is comparable across areas/sessions.
+
+    Returns
+    -------
+    float
+        The (optionally normalized) Bures-Wasserstein distance between `A` and `B`.
+    """
+    assert A.shape == B.shape, "A and B must have the same shape"
+
+    if normalize is True:
+        A, B = A / np.trace(A), B / np.trace(B)
+
+    def _spd_sqrt(A: np.ndarray) -> np.ndarray:
+        """Symmetric positive-semidefinite square root of `A` via eigendecomposition.
+        Stable and real-valued (unlike `scipy.linalg.sqrtm`): `A` is symmetrized against
+        round-off and negative eigenvalues are clipped to 0.
+        """
+        w, V = np.linalg.eigh((A + A.T) / 2)
+        return (V * np.sqrt(np.clip(w, 0, None))) @ V.T
+
+    sA = _spd_sqrt(A)
+    middle = _spd_sqrt(sA @ B @ sA)
+    d2 = np.trace(A) + np.trace(B) - 2.0 * np.trace(middle)
+    return float(np.sqrt(max(d2, 0.0)))
+
+
+def bures_wasserstein_bounds(A: np.ndarray, B: np.ndarray) -> tuple[float, float]:
+    """
+    Tight lower/upper bounds on the (un-normalized) `bures_wasserstein_distance(A, B)`,
+    determined entirely by the traces (total variance) of the two covariance matrices:
+
+        |sqrt(tr A) - sqrt(tr B)|  <=  d_BW(A, B)  <=  sqrt(tr A + tr B)
+
+    The lower bound (the "gain floor") is attained when B is proportional to A (same
+    orientation, only rescaled); the upper bound when their supports are orthogonal (AB = 0).
+    Comparing the actual distance to these tells you how much is forced purely by the change in
+    total variance versus a genuine change in covariance structure.
+
+    Parameters
+    ----------
+    A, B : np.ndarray
+        (n_features x n_features) symmetric PSD covariance matrices.
+
+    Returns
+    -------
+    tuple[float, float]
+        (lower_bound, upper_bound).
+    """
+    trA, trB = float(np.trace(A)), float(np.trace(B))
+    return abs(np.sqrt(trA) - np.sqrt(trB)), float(np.sqrt(trA + trB))
+
+
 def VAF_pc_cc(X: np.ndarray, C: np.ndarray, A: np.ndarray) -> np.ndarray:
     """
     Calculate Variance Accounted For (VAF) for a double projection (as in from PCA --> to CCA) using the method in Gallego, NatComm, 2018
