@@ -108,5 +108,6 @@ state: [   trial / hold period        ][ CM hold ][ reward / ITI  ]
 
 ## Notebook patterns
 
+- **All imports go in the first code cell** — never scatter imports across later cells. The only exception is an import that must live inside a function body (e.g. a `joblib`/loky worker, since spawned processes don't inherit notebook state).
 - Iterate sessions via `profile.get_filt_sessions(animal=..., has_feedback=True, ...)`.
 - For multi-session analyses, default to `joblib.Parallel(n_jobs=-1, verbose=5)` + `delayed(worker_fn)`. The worker function must be self-contained (import all modules internally — loky spawns fresh processes that don't inherit notebook state) and return error tuples like `(None, str(e), session_name)` to skip bad sessions gracefully. A sequential `try/except` + `tqdm.write()` loop is fine for quick/debug runs.

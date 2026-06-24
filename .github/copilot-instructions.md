@@ -186,6 +186,7 @@ bci_session(name)             # Lazy-loads .pyal, .df (logs), .chmap, .config
 
 ## Patterns for Analysis Notebooks
 
+- **All imports go in the first code cell.** Put every `import` at the top of the notebook in a single first code cell — never scatter imports across later cells. The only exception is an import that *must* live inside a function body (e.g. inside a `joblib`/loky worker, since spawned processes don't inherit notebook state — see below).
 - Always import with `import opbci` then access tools via `opbci.dataTools`, `opbci.frbciTools`, etc. (or use the shorthand imports shown in `__init__`).
 - Use `pyaldata` (imported as `pyal`) for trial selection, epoch restriction, signal concatenation, and dimensionality reduction.
 - Loop over sessions with `profile.get_filt_sessions(animal=..., has_feedback=True, ...)`.
