@@ -5,7 +5,7 @@ import pyaldata as pyal
 import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.decomposition import PCA
-from . import utilityTools, pyalTools, dataTools
+from . import pyalTools, dataTools, logTools
 from .cacheTools import session_cache
 
 
@@ -122,6 +122,37 @@ def get_bci_area(df, bci_chs):
             # print(f"Found bci channels in {area}")
             break
     return bci_area
+
+
+def get_fr_threshold(session) -> tuple[np.ndarray, np.ndarray]:
+    """Return the adaptive firing-rate threshold of an FR-BCI session as a step profile.
+
+    Args:
+        session (dataTools.bci_session): session to read the logs of.
+
+    Returns:
+        np.ndarray: threshold values.
+        np.ndarray: session time (s) at which each value comes into effect, so value `i`
+            is used during `[t[i], t[i+1])`, and the last one until the end of the session.
+    """
+    thresholds, times = [], []
+    try:  # threshold the session starts with, computed on the pre-recording
+        th0, _ = logTools.load_single_value_from_log_df(session.df, 'fr_threshold')
+        thresholds.append(th0[0])
+        times.append(0.)
+    except (AssertionError, ValueError, IndexError):
+        pass
+    try:  # adaptive updates
+        th, t = logTools.load_single_value_from_log_df(session.df, 'firing_rate_th')
+        thresholds.extend(th)
+        times.extend(t)
+    except (AssertionError, ValueError, IndexError):
+        pass
+
+    if not thresholds:
+        raise ValueError('no firing-rate threshold in the logs; not an FR-BCI session')
+
+    return np.array(thresholds), np.array(times)
 
 
 def get_area_limits(df):
