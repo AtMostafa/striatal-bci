@@ -132,7 +132,7 @@ for longer code.
 ## Notebooks
 
 ```bash
-uv run .claude/skills/run-decorrelation-bci/driver.py notebook opbci/analysis/mo-m1-str-compare.ipynb --timeout 600
+uv run .claude/skills/run-decorrelation-bci/driver.py notebook opbci/analysis/mo/mo-m1-str-compare.ipynb --timeout 600
 ```
 
 Executes headlessly, writes the executed copy to `out/`. **Almost every notebook in
