@@ -71,6 +71,47 @@ bci_session(name)                  # lazy-loads .pyal, .df (logs), .chmap, .conf
 - `opbci/config/opbci-profile.xlsx` is git-ignored and auto-fetched from RDS by `profileTools.profile()`.
 - Pyaldata `.mat` files are auto-pickled to `.p` on first load.
 
+## Session types — pick the right ones (read before any multi-session analysis)
+
+The rig ran **three different experiments**. The profile's `task` field is the only
+reliable discriminator, and it decides which preprocessing works:
+
+| Type | `task` | Channel map | Preprocess |
+|---|---|---|---|
+| **FR-BCI** | `*-fr-bci` (e.g. `str-fr-bci`, `m1-fr-bci`) | has `BCI` key | `frbci_preprocess` **and** `preprocess_general` |
+| **RRR** | `m1-str-rrr` | **no** `BCI` key | `preprocess_general` **only** |
+| **legacy** | `*-cca` | — | none: superseded format, unreadable |
+
+- Most current analyses are **FR**. `frbci_preprocess` is FR-only — it needs
+  `session.chmap['BCI']` and raises **`KeyError: 'BCI'`** on an RRR session.
+- Some analyses are **RRR** (`ce-rrr-*`, `mo-rrr-*`).
+- Analyses that work on **both** are the ones built on `pyalTools.preprocess_general` — the
+  shared entry point (and the more common one in `opbci/analysis/`). It gives
+  `mop_rates` / `cp_rates` / `all_rates` and omits the BCI-derived fields.
+- Legacy `cca` sessions fail even `preprocess_general` with a bare `KeyError: 0`.
+
+**Filter on `task`, never on `animal` alone.** Several animals ran more than one *type* of
+session, so an animal filter silently mixes them and the non-FR ones crash
+`frbci_preprocess`. `has_feedback=True` is **not** an FR filter either (it returns RRR
+sessions too). Some FR animals also switch the BCI between striatum and M1 across days, so
+the BCI area comes from the channel map (`frbciTools.get_bci_area`), not the task name.
+
+```python
+prof.get_filt_sessions(task='str-fr-bci')                    # one FR variant
+prof.get_filt_sessions(task='m1-str-rrr')                    # RRR
+prof.get_filt_sessions(task='str-fr-bci', animal=my_animal)  # combine; don't rely on animal
+```
+
+Animals and sessions are added continuously — never hardcode their names. For the current
+inventory and the up-to-date list of mixed-type animals, run:
+
+```bash
+uv run .claude/skills/run-decorrelation-bci/driver.py check
+```
+
+The `/run-decorrelation-bci` skill drives all of this headlessly and picks the pipeline for
+you (`.claude/skills/run-decorrelation-bci/driver.py`).
+
 ## Pyaldata DataFrame (the core data format)
 
 One row per trial; scalar metadata + 2-D numpy arrays of shape `(trial_length, n_features)` for time-varying signals. `pyal.concat_trials(df, field)` stacks across rows; `pyal.restrict_to_interval()` crops time-varying fields and adjusts `idx_*` accordingly. See `.github/copilot-instructions.md` for full column schemas (raw and post-`frbci_preprocess`).
@@ -109,7 +150,7 @@ state: [   trial / hold period        ][ CM hold ][ reward / ITI  ]
 ## Notebook patterns
 
 - **All imports go in the first code cell** — never scatter imports across later cells. The only exception is an import that must live inside a function body (e.g. a `joblib`/loky worker, since spawned processes don't inherit notebook state).
-- Iterate sessions via `profile.get_filt_sessions(animal=..., has_feedback=True, ...)`.
+- Iterate sessions via `profile.get_filt_sessions(task='str-fr-bci', ...)` — **filter on `task`**, not on `animal` or `has_feedback`, or you will mix session types and crash `frbci_preprocess`. See "Session types" above.
 - For multi-session analyses, default to `joblib.Parallel(n_jobs=-1, verbose=5)` + `delayed(worker_fn)`. The worker function must be self-contained (import all modules internally — loky spawns fresh processes that don't inherit notebook state) and return error tuples like `(None, str(e), session_name)` to skip bad sessions gracefully. A sequential `try/except` + `tqdm.write()` loop is fine for quick/debug runs.
 - **Never construct `profileTools.profile()` inside a joblib worker.** Its constructor overwrites and re-reads the shared local `opbci-profile.xlsx` (copied from RDS) on every call, so parallel workers race on that one file and fail with spurious `Excel file format cannot be determined` / `File is not a zip file` / `Session … not found` errors. Build profile-derived metadata (e.g. `task`, `r_hemi`) **once in the main process** and pass the scalars into the worker as arguments.
 - **Lower `n_jobs` when workers load large session data.** Pyaldata `.mat`/`.p` files are multi-GB and logs are read via HDF5 (`pd.read_hdf`) over the `/rds`-backed mount; running `n_jobs=-1` (e.g. 32 workers) causes I/O contention (intermittent `Truncated file header` from partial HDF5 reads) and OOM. Use `n_jobs≈5–6` for the data-loading pass. Spurious load failures are nondeterministic (the failing set changes run-to-run) — that's the tell they're concurrency artifacts, not corrupt data.
