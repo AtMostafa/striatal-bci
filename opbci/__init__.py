@@ -43,7 +43,6 @@ __all__ = [
 from cycler import cycler
 import matplotlib as mpl
 
-mpl.rcParams['backend']   = 'PDF'
 mpl.rcParams['lines.markersize'] = 4
 mpl.rcParams['xtick.major.pad']  = 1
 mpl.rcParams['ytick.major.pad']  = 1
