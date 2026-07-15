@@ -361,6 +361,19 @@ class profile:
 
         return filt_sessions
 
+    def get_session_list(self, **filters) -> tuple[list[str], dict[str, list[str]]]:
+        """Get a list (and a dict) of all the sessions taht match the filter
+        """
+        task = filters.pop('task', None)
+        data_dict = {}
+        for animal in self.get_animals():
+            session_list = self.get_filt_sessions(animal=animal, **filters)
+            session_list = [s for s in session_list if task in self.get_session(s)['task']]
+            if session_list:
+                data_dict[animal] = session_list
+        session_all = [s for sl in data_dict.values() for s in sl]
+        return session_all, data_dict
+
     def get_unique_values(self, field_name: str) -> list:
         """
         Collect all unique values for a given session field across all animals.
