@@ -20,15 +20,15 @@ def cm_timeseries(trial) -> np.ndarray:
     """Return a boolean time-series marking the cursor-match hold period within a trial.
     Returns
     is_cm : np.ndarray, shape (trial_length,), dtype bool
-        ``True`` only for bins in ``[idx_cursor_match[0], idx_reward[0])``.
-        All False when either event is absent.
+        ``True`` for bins in ``[idx_cursor_match[0], idx_reward[0])`` on rewarded trials, or
+        ``[idx_cursor_match[0], trial_length)`` when the hold was too short to earn a reward
     """
     n_t = trial["trial_length"]
     is_cm = np.zeros(n_t, dtype=bool)
-    if len(trial["idx_cursor_match"]) == 0 or len(trial["idx_reward"]) == 0:
+    if len(trial["idx_cursor_match"]) == 0:
         return is_cm
     start = int(trial["idx_cursor_match"][0])
-    end = int(trial["idx_reward"][0])
+    end = int(trial["idx_reward"][0]) if len(trial["idx_reward"]) > 0 else n_t
     is_cm[start:end] = True
     return is_cm
 
