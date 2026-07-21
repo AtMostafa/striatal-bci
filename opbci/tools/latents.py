@@ -93,6 +93,45 @@ def unit_manifold_contribution(
     return rm
 
 
+def unit_pca_contribution(
+    pca: PCA,
+    X: np.ndarray,
+) -> np.ndarray:
+    """
+    Convenience wrapper around :func:`unit_manifold_contribution` for a fitted
+    sklearn ``PCA`` model.
+
+    Pulls ``components_`` and ``explained_variance_`` off ``pca`` and supplies
+    the per-unit variances ``s_ii``, so the caller only needs the model (and,
+    ideally, the data it was fit on).
+
+    Parameters
+    ----------
+    pca : sklearn.decomposition.PCA
+        A *fitted* PCA model. Its ``n_components_`` retained components define
+        the manifold.
+    X : np.ndarray, shape (n_samples, n_units)
+        The data the PCA was fitted on.
+
+    Returns
+    -------
+    np.ndarray, shape (n_units,)
+        Per-unit RM contribution to the manifold, in [0, 1].
+    """
+    components = pca.components_               # (m, n_units) -- no transpose needed
+    explained_variance = pca.explained_variance_
+
+    X = np.asarray(X, dtype=float)
+    if X.shape[1] != components.shape[1]:
+        raise ValueError(
+            f"X has {X.shape[1]} units but the PCA was fit on "
+            f"{components.shape[1]} features."
+        )
+    unit_variance = np.var(X, axis=0, ddof=1)
+
+    return unit_manifold_contribution(components, explained_variance, unit_variance)
+
+
 def symmetric_alignment_index(
     X_a: np.ndarray,
     V_a: np.ndarray,
