@@ -40,6 +40,59 @@ def subspace_variance_fraction(X: np.ndarray, V: np.ndarray) -> float:
     return float(np.sum((X @ V.T) ** 2)) / denom
 
 
+def unit_manifold_contribution(
+    components: np.ndarray,
+    explained_variance: np.ndarray,
+    unit_variance: np.ndarray,
+) -> np.ndarray:
+    """
+    Per-unit contribution to a PCA manifold (Cadima & Jolliffe, 1995).
+
+    For each original unit (variable) ``i``, quantifies how that *single* unit
+    relates to the ``m``-dimensional manifold spanned by the retained principal
+    components. Following Cadima & Jolliffe, the measure is built from the 
+    variable-PC correlations (their eq. 1).
+
+    Returns ``rm`` -- variance (lambda) weighted:
+
+        RM_i = sqrt( sum_j lambda_j * rho_ij^2 / sum_j lambda_j )
+
+        The single-variable case of the RM criterion of Cadima & Jolliffe (2001),
+        as implemented by ``rm.coef`` in the R package ``subselect``. Emphasises
+        the leading (high-variance) modes. When *all* components are supplied it
+        equals ``subselect::rm.coef`` for a 1-variable subset exactly.
+
+    Parameters
+    ----------
+    components : np.ndarray, shape (m, n_units)
+        Retained principal-component directions; rows are eigenvectors, so
+        ``a_ij`` is ``components[j, i]`` (the layout of ``sklearn`` PCA
+        ``components_``). Pass all ``n_units`` rows to reproduce the full-space
+        ``subselect`` RM; pass the first ``m`` for the manifold-restricted score.
+    explained_variance : np.ndarray, shape (m,)
+        Eigenvalues ``lambda_j`` of the retained components (``sklearn`` PCA
+        ``explained_variance_``).
+    unit_variance : np.ndarray, shape (n_units,)
+        Variance ``s_ii`` of each unit in the original data (the diagonal of the
+        covariance matrix that was decomposed). Must be estimated on the same
+        data / with the same ``ddof`` as the PCA (``sklearn`` uses ``ddof=1``).
+
+    Returns
+    -------
+    ndarray
+        ``'rm'``   : ndarray (n_units,) -- fraction of the unit variance
+        captured by the manifold, in [0, 1].
+    """
+    components = np.asarray(components, dtype=float)
+    explained_variance = np.asarray(explained_variance, dtype=float)
+    unit_variance = np.asarray(unit_variance, dtype=float)
+
+    rho2 = (components.T ** 2) * explained_variance[None, :] / unit_variance[:, None]
+    rm = np.sqrt((rho2 * explained_variance[None, :]).sum(axis=1) / explained_variance.sum())
+
+    return rm
+
+
 def symmetric_alignment_index(
     X_a: np.ndarray,
     V_a: np.ndarray,
