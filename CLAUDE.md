@@ -136,6 +136,7 @@ state: [   trial / hold period        ][ CM hold ][ reward / ITI  ]
 - Some sessions have mid-session BCI channel changes corrected in `frbciTools.change_bci_channels()`.
 - Two seeded RNGs: `params.rng` (seed 54321) for general randomness (the default), and `defs.rng` (seed 12345), a shared instance used for reproducible subsampling/shuffling in `similarity`, `dataTools`, and `lstm`.
 - `defs.random_epoch(win_len)` is a **factory** returning an epoch function; uses `params.rng`.
+- **PCA solver for controls/nulls: use `svd_solver='auto'`, never `'full'`.** Control analyses and null-distribution loops refit PCA hundreds of times and dominate runtime; since only the top `n_components` are used, `PCA(n_components, svd_solver='auto')` (fast truncated SVD on large matrices) is far quicker and numerically equivalent for the retained components. Keep `svd_solver='full'` only for the single observed/primary fit where an exact decomposition matters. Pattern: `latents.compute_within_session_drift` — observed fit `'full'`, null loop `'auto'`.
 - CM vs non-CM classification: include all **non-catch** trials (not only rewarded). Non-rewarded trials supply additional negative examples; filtering to `reward == False` only would yield zero positives.
 - Do not use `idx_reward` or `trial_length` as the CM upper bound — `idx_reward` defines the exclusive end; bins after it are reward/ITI, not CM.
 
