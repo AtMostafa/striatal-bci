@@ -6,7 +6,7 @@ import pyaldata as pyal
 from sklearn.decomposition import PCA
 
 from opbci import params
-from . import dataTools, frbciTools
+from . import dataTools, frbciTools, pyalTools
 from ..config import defs
 
 def subspace_variance_fraction(X: np.ndarray, V: np.ndarray) -> float:
@@ -331,4 +331,118 @@ def compute_cm_vs_random_alignment(
         'null_ai': np.array(null_ais),
         'pca_signal': pca_signal,
     }
-    
+
+
+def compute_within_session_drift(
+    session: str | dataTools.bci_session,
+    win_min: float = 15.0,
+    n_components: int = defs.n_components,
+    n_iter: int = params.n_iter,
+) -> dict:
+    """
+    Within-session neural-manifold drift for an RRR session.
+
+    Fits a PCA basis on the first ``win_min`` minutes and on the last ``win_min``
+    minutes of the session, then measures the symmetric alignment index (AI;
+    Elsayed et al. 2016, Nat Comms) between the two bases -- separately for M1
+    (``mop_rates``) and striatum (``cp_rates``).
+
+    The null: the trials of the two windows are pooled
+    and randomly re-partitioned into two groups of the same sizes (temporal order
+    destroyed), then the AI is recomputed.
+
+    Parameters
+    ----------
+    session : str or bci_session
+        Session name or a loaded ``bci_session``.
+    win_min : float
+        Window length at each end of the session, in minutes.
+    n_components : int
+        PCA dimensionality of each window's basis.
+    n_iter : int
+        Number of permutations for the null distribution.
+
+    Returns
+    -------
+    dict with keys
+        'session_name', 'animal', 'n_trials', 'span_min', 'win_min',
+        'n_components', and
+        'areas' : {'mop_rates': area_dict, 'cp_rates': area_dict}, where each
+        ``area_dict`` holds
+            'ai'      float   -- observed alignment index (first vs last window)
+            'null_ai' ndarray (n_iter,) -- stationarity null distribution
+            'n_units' int     -- number of units in the area
+            'n_first' int     -- trials in the first window
+            'n_last'  int     -- trials in the last window
+            'p_left'  float   -- one-sided p-value, P(null <= observed)
+    """
+    if isinstance(session, str):
+        session = dataTools.bci_session(session)
+
+    df = pyalTools.preprocess_general(
+        session.pyal,
+        remove_low_firing_neurons=True
+    )
+    bin_size = df['bin_size'].iloc[0]
+
+    # idx_trial_start / idx_trial_end are absolute session bin indices
+    t_start = df['idx_trial_start'].to_numpy() * bin_size
+    t0 = t_start.min()
+    tend = (df['idx_trial_end'].to_numpy() * bin_size).max()
+    win_s = win_min * 60.0
+    assert tend - t0 > 2 * win_s, f'session too short: {(tend - t0) / 60:.1f} min < {2 * win_min:.0f} min'
+
+    first = df[t_start <= t0 + win_s].reset_index(drop=True)
+    last = df[t_start >= tend - win_s].reset_index(drop=True)
+
+    out = {
+        'session_name': session.session,
+        'animal': session.session.split('_')[0],
+        'n_trials': len(df),
+        'span_min': (tend - t0) / 60.0,
+        'win_min': win_min,
+        'n_components': n_components,
+        'areas': {},
+    }
+
+    for field in ('mop_rates', 'cp_rates'):
+        first_trials = list(first[field].values)   # per-trial (T, n_units) arrays
+        last_trials = list(last[field].values)
+        X_first = np.vstack(first_trials)
+        X_last = np.vstack(last_trials)
+
+        V_first = PCA(n_components, svd_solver='full').fit(X_first).components_
+        V_last = PCA(n_components, svd_solver='full').fit(X_last).components_
+        ai = symmetric_alignment_index(
+            X_first - X_first.mean(axis=0), V_first,
+            X_last - X_last.mean(axis=0), V_last,
+        )
+
+        #reshuffle the trial-to-window assignment;
+        pooled = first_trials + last_trials
+        pooled_len = np.array([len(a) for a in pooled])
+        half = pooled_len.sum() / 2
+        null_ai = np.empty(n_iter)
+        for i in range(n_iter):
+            perm = params.rng.permutation(len(pooled))
+            cum = np.cumsum(pooled_len[perm])
+            k = int(np.searchsorted(cum, half, side='right'))  # almost-mid-point trial
+            k = min(max(k, 1), len(pooled) - 1)  # keep both groups non-empty
+            X_a = np.vstack([pooled[j] for j in perm[:k]])
+            X_b = np.vstack([pooled[j] for j in perm[k:]])
+            V_a = PCA(n_components, svd_solver='auto').fit(X_a).components_
+            V_b = PCA(n_components, svd_solver='auto').fit(X_b).components_
+            null_ai[i] = symmetric_alignment_index(
+                X_a - X_a.mean(axis=0), V_a, X_b - X_b.mean(axis=0), V_b
+            )
+
+        out['areas'][field] = {
+            'ai': ai,
+            'null_ai': null_ai,
+            'n_units': X_first.shape[1],
+            'n_first': len(first_trials),
+            'n_last': len(last_trials),
+            'p_left': float((np.sum(null_ai <= ai) + 1) / (n_iter + 1)),
+        }
+
+    return out
