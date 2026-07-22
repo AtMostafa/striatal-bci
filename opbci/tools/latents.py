@@ -6,7 +6,7 @@ import pyaldata as pyal
 from sklearn.decomposition import PCA
 
 from opbci import params
-from . import dataTools, frbciTools, pyalTools
+from . import dataTools, frbciTools
 from ..config import defs
 
 def subspace_variance_fraction(X: np.ndarray, V: np.ndarray) -> float:
@@ -334,7 +334,7 @@ def compute_cm_vs_random_alignment(
 
 
 def compute_within_session_drift(
-    session: str | dataTools.bci_session,
+    df: pd.DataFrame,
     win_min: float = 15.0,
     n_components: int = defs.n_components,
     n_iter: int = params.n_iter,
@@ -353,8 +353,10 @@ def compute_within_session_drift(
 
     Parameters
     ----------
-    session : str or bci_session
-        Session name or a loaded ``bci_session``.
+    df : pandas.DataFrame
+        A ``preprocess_general``-processed RRR pyaldata DataFrame (must carry the
+        ``animal``, ``session``, ``bin_size``, ``idx_trial_start`` / ``idx_trial_end``,
+        ``mop_rates`` and ``cp_rates`` columns).
     win_min : float
         Window length at each end of the session, in minutes.
     n_components : int
@@ -376,13 +378,6 @@ def compute_within_session_drift(
             'n_last'  int     -- trials in the last window
             'p_left'  float   -- one-sided p-value, P(null <= observed)
     """
-    if isinstance(session, str):
-        session = dataTools.bci_session(session)
-
-    df = pyalTools.preprocess_general(
-        session.pyal,
-        remove_low_firing_neurons=True
-    )
     bin_size = df['bin_size'].iloc[0]
 
     # idx_trial_start / idx_trial_end are absolute session bin indices
@@ -396,8 +391,8 @@ def compute_within_session_drift(
     last = df[t_start >= tend - win_s].reset_index(drop=True)
 
     out = {
-        'session_name': session.session,
-        'animal': session.session.split('_')[0],
+        'session_name': df['session'].iloc[0],
+        'animal': df['animal'].iloc[0],
         'n_trials': len(df),
         'span_min': (tend - t0) / 60.0,
         'win_min': win_min,
