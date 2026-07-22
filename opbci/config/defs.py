@@ -15,6 +15,7 @@ n_components = 10  # min between M1 and Str
 areas = ("M1", "Str")
 n_targets = 2
 output_dims = 3
+mini_session_min = 15  # min: window length at each end of a session (within-session drift)
 
 def cm_timeseries(trial) -> np.ndarray:
     """Return a boolean time-series marking the cursor-match hold period within a trial.
