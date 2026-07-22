@@ -338,6 +338,7 @@ def compute_within_session_drift(
     win_min: float = 15.0,
     n_components: int = defs.n_components,
     n_iter: int = params.n_iter,
+    compute_null: bool = True,
 ) -> dict:
     """
     Within-session neural-manifold drift for a session.
@@ -363,6 +364,8 @@ def compute_within_session_drift(
         PCA dimensionality of each window's basis.
     n_iter : int
         Number of permutations for the null distribution.
+    compute_null : bool
+        Whether to build the null.
 
     Returns
     -------
@@ -385,7 +388,9 @@ def compute_within_session_drift(
     t0 = t_start.min()
     tend = (df['idx_trial_end'].to_numpy() * bin_size).max()
     win_s = win_min * 60.0
-    assert tend - t0 > 2 * win_s, f'session too short: {(tend - t0) / 60:.1f} min < {2 * win_min:.0f} min'
+
+    min_span = 2 * win_s if compute_null else win_s
+    assert tend - t0 >= min_span, f'session too short: {(tend - t0) / 60:.1f} min < {min_span / 60:.0f} min'
 
     first = df[t_start <= t0 + win_s].reset_index(drop=True)
     last = df[t_start >= tend - win_s].reset_index(drop=True)
@@ -413,23 +418,27 @@ def compute_within_session_drift(
             X_last - X_last.mean(axis=0), V_last,
         )
 
-        #reshuffle the trial-to-window assignment;
-        pooled = first_trials + last_trials
-        pooled_len = np.array([len(a) for a in pooled])
-        half = pooled_len.sum() / 2
-        null_ai = np.empty(n_iter)
-        for i in range(n_iter):
-            perm = params.rng.permutation(len(pooled))
-            cum = np.cumsum(pooled_len[perm])
-            k = int(np.searchsorted(cum, half, side='right'))  # almost-mid-point trial
-            k = min(max(k, 1), len(pooled) - 1)  # keep both groups non-empty
-            X_a = np.vstack([pooled[j] for j in perm[:k]])
-            X_b = np.vstack([pooled[j] for j in perm[k:]])
-            V_a = PCA(n_components, svd_solver='auto').fit(X_a).components_
-            V_b = PCA(n_components, svd_solver='auto').fit(X_b).components_
-            null_ai[i] = symmetric_alignment_index(
-                X_a - X_a.mean(axis=0), V_a, X_b - X_b.mean(axis=0), V_b
-            )
+        if compute_null:
+            pooled = first_trials + last_trials
+            pooled_len = np.array([len(a) for a in pooled])
+            half = pooled_len.sum() / 2
+            null_ai = np.empty(n_iter)
+            for i in range(n_iter):
+                perm = params.rng.permutation(len(pooled))
+                cum = np.cumsum(pooled_len[perm])
+                k = int(np.searchsorted(cum, half, side='right'))  # almost-mid-point trial
+                k = min(max(k, 1), len(pooled) - 1)  # keep both groups non-empty
+                X_a = np.vstack([pooled[j] for j in perm[:k]])
+                X_b = np.vstack([pooled[j] for j in perm[k:]])
+                V_a = PCA(n_components, svd_solver='auto').fit(X_a).components_
+                V_b = PCA(n_components, svd_solver='auto').fit(X_b).components_
+                null_ai[i] = symmetric_alignment_index(
+                    X_a - X_a.mean(axis=0), V_a, X_b - X_b.mean(axis=0), V_b
+                )
+            p_left = float((np.sum(null_ai <= ai) + 1) / (n_iter + 1))
+        else:
+            null_ai = np.empty(0)
+            p_left = np.nan
 
         out['areas'][field] = {
             'ai': ai,
@@ -437,7 +446,7 @@ def compute_within_session_drift(
             'n_units': X_first.shape[1],
             'n_first': len(first_trials),
             'n_last': len(last_trials),
-            'p_left': float((np.sum(null_ai <= ai) + 1) / (n_iter + 1)),
+            'p_left': p_left,
         }
 
     return out
