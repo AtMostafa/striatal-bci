@@ -340,7 +340,7 @@ def compute_within_session_drift(
     n_iter: int = params.n_iter,
 ) -> dict:
     """
-    Within-session neural-manifold drift for an RRR session.
+    Within-session neural-manifold drift for a session.
 
     Fits a PCA basis on the first ``win_min`` minutes and on the last ``win_min``
     minutes of the session, then measures the symmetric alignment index (AI;
@@ -354,9 +354,9 @@ def compute_within_session_drift(
     Parameters
     ----------
     df : pandas.DataFrame
-        A ``preprocess_general``-processed RRR pyaldata DataFrame (must carry the
-        ``animal``, ``session``, ``bin_size``, ``idx_trial_start`` / ``idx_trial_end``,
-        ``mop_rates`` and ``cp_rates`` columns).
+        A ``preprocess_general``-processed pyaldata DataFrame (RRR or FR-BCI; must
+        carry the ``animal``, ``session``, ``bin_size``, ``idx_trial_start`` /
+        ``idx_trial_end``, ``mop_rates`` and ``cp_rates`` columns).
     win_min : float
         Window length at each end of the session, in minutes.
     n_components : int
