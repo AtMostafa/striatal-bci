@@ -1,4 +1,4 @@
-"Tools to simulate bci processes on log data"
+"Tools to simulate bci processes on log data or on spike-sorted pyaldata"
 
 import numpy as np
 from sklearn.decomposition import PCA
@@ -193,5 +193,91 @@ def rolling_cca(predictor_data,
     
     if not fullReturn:
         return r_values
-    
+
     return w_list, v_list, r_values, Zx_list, Zy_list
+
+
+def continuous_counts(df, field, bin_size=None):
+    """
+    Stitch a pyaldata field back into the continuous session-long stream the BCI saw.
+
+    INPUTS:
+    df(pandas dataframe): pyaldata dataframe, with raw counts if it is fed to the simulation
+    field(str): name of the time-varying field, e.g. 'mop_spikes'
+    bin_size(float): target bin size in seconds (e.g. `session.bin_size`). None keeps the df's own
+
+    OUTPUT:
+    counts(np.array): TxN continuous session stream
+    t(np.array): T absolute session time (s) of each bin, i.e. time since the start of the recording
+    """
+    starts = df['idx_trial_start'].to_numpy()
+    ends = df['idx_trial_end'].to_numpy()
+    assert np.all(starts[1:] == ends[:-1] + 1), 'trials do not tile the session, cannot stitch a stream'
+
+    counts = np.vstack(df[field].to_numpy())
+    src_bin = df['bin_size'].iloc[0]
+    t0 = starts[0] * src_bin
+
+    if bin_size is None or np.isclose(bin_size, src_bin):
+        return counts, t0 + np.arange(counts.shape[0]) * src_bin
+
+    factor = int(round(bin_size / src_bin))
+    assert factor >= 1, f'cannot rebin {src_bin}s bins to {bin_size}s'
+    # window == step -> non-overlapping bins, summed
+    counts = dataTools.sliding_window_view(counts, factor, factor).sum(axis=1)
+
+    return counts, t0 + np.arange(counts.shape[0]) * (factor * src_bin)
+
+
+def simulate_online_rrr(predictor_counts,
+                        response_counts,
+                        window_size=15,
+                        n_pc=10,
+                        gaussian_sigma=1.5,
+                        rank=2,
+                        bin_size=None,
+                        chunk_win=5000):
+    """
+    Replay the closed-loop RRR read-out bin by bin, as NODE2/NODE3 compute it online: per bin,
+    sqrt + smooth the last `window_size` counts, PCA-project each area, demean, read out RRR R2.
+
+    INPUTS: predictor_counts/response_counts(np.array): TxN raw spike counts (X=M1, Y=Str).
+    window_size(int)=`NumPastBins`, n_pc(int)=`N_PC`, gaussian_sigma(float)=`SpikeFilterSigma`,
+    rank(int), bin_size(float): only used to scale `t`. chunk_win(int): bounds strided-copy size.
+
+    OUTPUT: r2(np.array) one per bin from `window_size-1` on, nan where rrr failed.
+    t(np.array): time of each window's *last* bin (bins, or seconds if `bin_size` given).
+    """
+    assert predictor_counts.shape[0] == response_counts.shape[0], "both areas must have the same number of bins"
+
+    # gaussian_filter1d along axis 0 is linear: filtering a window == G @ window
+    G = gaussian_filter1d(np.eye(window_size), gaussian_sigma, axis=0, mode='nearest')
+
+    # PCA per area, fit once on the whole session (filt_spikes = sqrt + gaussian, as the rig fits)
+    Zx_all = np.sqrt(predictor_counts) @ PCA(n_pc).fit(filt_spikes(predictor_counts, gaussian_sigma)).components_.T
+    Zy_all = np.sqrt(response_counts) @ PCA(n_pc).fit(filt_spikes(response_counts, gaussian_sigma)).components_.T
+
+    n_windows = predictor_counts.shape[0] - window_size + 1
+    r2 = np.full(n_windows, np.nan)
+    for start in range(0, n_windows, chunk_win):
+        stop = min(start + chunk_win, n_windows)
+        # windows starting in [start, stop) reach `window_size-1` bins further
+        Zx = dataTools.sliding_window_view(Zx_all[start: stop + window_size - 1], window_size, 1)
+        Zy = dataTools.sliding_window_view(Zy_all[start: stop + window_size - 1], window_size, 1)
+        # smooth within each window and demean it, as NODE2/NODE3 do
+        Zx = np.einsum('ij,njk->nik', G, Zx)
+        Zy = np.einsum('ij,njk->nik', G, Zy)
+        Zx -= Zx.mean(axis=1, keepdims=True)
+        Zy -= Zy.mean(axis=1, keepdims=True)
+
+        for i, (win_x, win_y) in enumerate(zip(Zx, Zy)):
+            try:
+                r2[start + i] = similarity.rrr(win_x, win_y, rank)
+            except Exception:
+                r2[start + i] = np.nan
+
+    t = np.arange(n_windows) + window_size - 1
+    if bin_size is not None:
+        t = t * bin_size
+
+    return r2, t
