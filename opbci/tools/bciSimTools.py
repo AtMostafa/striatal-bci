@@ -26,7 +26,8 @@ def filt_spikes(spikes, gaussian_sigma=1.5):
 def buffered_pca(
     spikes, 
     pca_buffer_win=3000, # in samples, default 5 mins at 0.1s bin size
-    pca_dims=10):
+    pca_dims=10,
+    gaussian_sigma=1.5):
     """
     Simulate pca from spike counts as calculated online, i.e., update the weights every 5 mins (or other buffer_win time)
     For the first 5 mins of data, it will use the weights obtained in those same 5 mins. For the next consecutive windows, 
@@ -40,7 +41,7 @@ def buffered_pca(
     OUTPUT:
     pca_data(np.array): TxPCs PCA dyanmics from the buffered pca applied on spikes for pca_dims dimensions
     """
-    spikes_filt = filt_spikes(spikes)
+    spikes_filt = filt_spikes(spikes, gaussian_sigma=gaussian_sigma)
     buffer_wins = dataTools.sliding_window_view(spikes_filt, pca_buffer_win, pca_buffer_win)
     
     # PCA every 5 mins
