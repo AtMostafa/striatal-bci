@@ -148,7 +148,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
     return df2
 
 
-def preprocess_general(df, min_len_trial=2, remove_mua=False, remove_low_firing_neurons=True):
+def preprocess_general(df, min_len_trial=2, remove_mua=False, remove_low_firing_neurons=True, get_firing_rates=True):
     """
     This function is the general preprocessing
     
@@ -182,12 +182,13 @@ def preprocess_general(df, min_len_trial=2, remove_mua=False, remove_low_firing_
     
     # df = pyal.combine_time_bins(df, int(defs.BIN_SIZE/df.bin_size[0]))
     
-    # SQRT transform the spikes 
-    for area in neural_fields:
-        df = pyal.sqrt_transform_signal(df, area)
-            
-    # Smooth signals to get the firing rates
-    df= pyal.add_firing_rates(df, 'smooth', std=0.05)
+    if get_firing_rates:
+        # SQRT transform the spikes 
+        for area in neural_fields:
+            df = pyal.sqrt_transform_signal(df, area)
+                
+        # Smooth signals to get the firing rates
+        df= pyal.add_firing_rates(df, 'smooth', std=0.05)
     
     # Remove trials with len < min_let_trial
     df = df.drop(df[df['trial_length'] < min_len_trial].index).reset_index(drop=True)  
