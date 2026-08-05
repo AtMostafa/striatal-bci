@@ -245,6 +245,11 @@ state: [   trial / hold period        ][ CM hold ][ reward / ITI  ]
 
 For **non-rewarded trials** (`reward == False`): `idx_cursor_match` may be present (animal briefly entered the zone) but `idx_reward` is absent, so the cursor exit time is unknown. `defs.cm_timeseries()` returns all-False for these trials — they contribute only negative examples to any classifier.
 
+## Code style
+
+- **Never use single-letter variable names** (`r`, `sr`, `x`, `n`, etc.), excluding in loop counters, comprehensions, and lambda args. Use descriptive names instead.
+- Use `snake_case`, with **at most two underscores** per name — prefer a single word where one clearly suffices.
+
 ## Important gotchas
 
 - **Three distinct bin sizes — never conflate**:
