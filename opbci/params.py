@@ -65,8 +65,8 @@ class colors:
     "colors for different data types in the paper"
     color_cycle = matplotlib.rcParams['axes.prop_cycle'].by_key()['color']
 
-    MouseM1 = 'tab:blue'
-    MouseStr = 'tab:orange'
+    MouseM1 = color_cycle[0]
+    MouseStr = color_cycle[1]
     MainCC = 'r'
     LowerCC = 'k'
     UpperCC = 'cornflowerblue'
