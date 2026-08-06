@@ -34,29 +34,41 @@ def p_lick_before_cm(df0:pd.DataFrame, min_time = 5, max_time = 0, win= 0.5):
     lick_indices = []
     for licks in df0['idx_lick']:
         lick_arr = np.atleast_1d(licks).astype(float)
-        lick_indices.append(lick_arr[~np.isnan(lick_arr)])
+        lick_indices.append(np.sort(lick_arr[~np.isnan(lick_arr)]))
 
     timepoints = np.arange(-min_time - win, max_time - win + binsize, binsize)
+    # Window offsets relative to trial start, per timepoint (same formula as the old
+    # per-t scalar loop, just evaluated once for the whole vector).
+    rel_start_all = timepoints / binsize
+    rel_end_all = (timepoints + win) / binsize
 
-    p_licks = []
-    for t in timepoints:
-        # Window in bins relative to trial start
-        win_start = idx_cm + t / binsize          # = idx_cm + rel_start
-        win_end   = idx_cm + (t + win) / binsize  # = idx_cm + rel_end
+    n_trials = len(lick_indices)
+    n_timepoints = len(timepoints)
 
-        # Drop trials where the window doesn't fit (matches pyal.restrict_to_interval behavior)
-        fits = (win_start >= 0) & (win_end + 1 <= trial_lengths)
+    # Drop (trial, t) pairs where the window doesn't fit (matches pyal.restrict_to_interval)
+    fits_matrix = (
+        (idx_cm[:, None] + rel_start_all[None, :] >= 0)
+        & (idx_cm[:, None] + rel_end_all[None, :] + 1 <= trial_lengths[:, None])
+    )
 
-        n_lick = sum(
-            bool(np.any((licks >= ws) & (licks <= we + 1)))
-            if len(licks) > 0 else False
-            for licks, ws, we, f in zip(lick_indices, win_start, win_end, fits)
-            if f
-        )
-        n_trials = fits.sum()
-        p_licks.append(n_lick / n_trials if n_trials > 0 else np.nan)
+    # For each trial, find which timepoints have >=1 lick in [win_start, win_end + 1]
+    # via searchsorted on the (already sorted) per-trial lick bins — avoids the
+    # O(n_timepoints * n_trials) nested Python loop.
+    has_lick_matrix = np.zeros((n_trials, n_timepoints), dtype=bool)
+    for trial_idx, licks in enumerate(lick_indices):
+        if len(licks) == 0:
+            continue
+        win_start = idx_cm[trial_idx] + rel_start_all
+        win_end = idx_cm[trial_idx] + rel_end_all
+        idx_left = np.searchsorted(licks, win_start, side='left')
+        idx_right = np.searchsorted(licks, win_end + 1, side='right')
+        has_lick_matrix[trial_idx] = idx_right > idx_left
 
-    return np.array(p_licks), timepoints + win
+    n_lick_per_t = (has_lick_matrix & fits_matrix).sum(axis=0)
+    n_trials_per_t = fits_matrix.sum(axis=0)
+    p_licks = np.where(n_trials_per_t > 0, n_lick_per_t / n_trials_per_t, np.nan)
+
+    return p_licks, timepoints + win
 
 
 def p_lick_before_reward(df0:pd.DataFrame, min_time = 5, win= 0.5):
@@ -194,20 +206,31 @@ def p_lick_rand_session(df0:pd.DataFrame, win:float = 0.5, n_iter: int = 0, n_re
     lick_indices = []
     for licks in df0['idx_lick']:
         lick_arr = np.atleast_1d(licks).astype(float)
-        lick_indices.append(lick_arr[~np.isnan(lick_arr)])
+        lick_indices.append(np.sort(lick_arr[~np.isnan(lick_arr)]))
     n_trials = len(lick_indices)
 
-    out = np.zeros(n_repeats)
-    for rep in range(n_repeats):
-        n_licks = 0
-        for _ in range(n_iter):
-            trial_id = int(params.rng.random() * n_trials)
-            start_ind = int(params.rng.random() * (trial_lengths[trial_id] - n_sample))
-            licks = lick_indices[trial_id]
-            n_licks += bool(len(licks) > 0 and np.any((licks >= start_ind) & (licks < start_ind + n_sample)))
-        out[rep] = n_licks
+    total_draws = n_repeats * n_iter
+    draws = params.rng.random(2 * total_draws)
+    trial_rand = draws[0::2]
+    start_rand = draws[1::2]
 
-    return out / n_iter
+    trial_ids = (trial_rand * n_trials).astype(int)
+    start_inds = (start_rand * (trial_lengths[trial_ids] - n_sample)).astype(int)
+
+    # Group draws by trial so each trial's sorted lick array is searched once
+    # (via searchsorted) for all of its draws, instead of once per draw.
+    has_lick = np.zeros(total_draws, dtype=bool)
+    for trial_id in np.unique(trial_ids):
+        licks = lick_indices[trial_id]
+        if len(licks) == 0:
+            continue
+        mask = trial_ids == trial_id
+        starts = start_inds[mask]
+        idx_left = np.searchsorted(licks, starts, side='left')
+        idx_right = np.searchsorted(licks, starts + n_sample, side='left')
+        has_lick[mask] = idx_right > idx_left
+
+    return has_lick.reshape(n_repeats, n_iter).sum(axis=1) / n_iter
 
 def filter_led_number_before_cm(df, win=(-30, -1), filt_func=None) -> tuple[np.ndarray, np.ndarray]:
     """Return LED numbers in a time window before cursor match.
