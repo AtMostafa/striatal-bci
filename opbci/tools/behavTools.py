@@ -8,6 +8,7 @@ import pyaldata as pyal
 from sklearn.decomposition import PCA
 from typing import Callable
 from . import logTools, fileTools, pyalTools
+from .cacheTools import session_cache
 from .. import params
 
 
@@ -274,3 +275,22 @@ def filter_led_number_before_cm(df, win=(-30, -1), filt_func=None) -> tuple[np.n
 
     X = np.vstack(kept["led_number"].values)
     return X, kept["trial_id"].values
+
+@session_cache
+def prelick_score(session, win=0.5, band_percentile=90, n_iter=1000, n_repeats=1000):
+    """Anticipatory-lick ("prelick") score: excess P(lick) in the 1s before cursor
+    match, relative to the session's random-lick chance level.
+
+    Sums `max(0, P(lick) - upper_bound)` over the 1s-before-CM window and normalizes
+    by `upper_bound`.
+    A session with no anticipatory licking scores ~0; 
+    a session where licking rises above chance ahead of CM scores positive, 
+    scaling with how far above chance and for how long.
+    """
+    df0 = pyalTools.preprocess_general(session.pyal)
+    p_licks, timepoints = p_lick_before_cm(df0, min_time=1, max_time=0, win=win)
+    p_rand = p_lick_rand_session(df0, win=win, n_iter=n_iter, n_repeats=n_repeats)
+    upper_bound = np.percentile(p_rand, band_percentile)
+
+    score = np.nansum(np.clip(p_licks - upper_bound, 0, None)) / upper_bound
+    return score, p_licks, timepoints, upper_bound, p_rand
