@@ -46,11 +46,6 @@ def frbci_preprocess(session, pca_dims = 10, bci_rate_sum = True) -> pd.DataFram
     return df0
 
 
-################################################################################################
-######################################## Channel map tools #####################################
-################################################################################################
-
-
 def correct_changing_bci_channels(session, df) -> tuple[dataTools.bci_session, pd.DataFrame]:
     """correct for whether BCI channels are the same throughout the session. 
     if the BCI channels HAVE changed, all data before the last change is removed.
@@ -177,89 +172,3 @@ def get_area_limits(df):
     cp_edge_neuron = np.where(np.isin(df['combined_unit_guide'][0][:,0], cp_edge_ch))[0][0]
 
     return mop_edge_neuron, cp_edge_neuron
-
-
-def change_bci_channels(session, df):
-    """Manually change the BCI channels for the sessions where the bci channels were changed mid-sessions.
-    For the known sessions, check that the channels change and data trim have not already been applied, if it hasn't,
-    trim df to eliminate time before change of bci channels, and update bci channels in session channel map.
-
-    Args:
-        session: Session object with `session` name and `chmap`.
-        df: pyaldata DataFrame with `idx_trial_start` and `bin_size`.
-
-    Returns:
-        tuple[object, pd.DataFrame]: (session, df) possibly trimmed and remapped.
-    """
-
-    if session.session == "M079_2025_09_24_10_30":
-        if not np.array_equal(session.chmap['BCI'], np.arange(185, 190)):
-            # Eliminate time before change in bci channels
-            time_of_change = 35*60 #35 minutes
-            df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
-            # Reset time inidces
-            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
-            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
-            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
-            # New bci channels
-            bci_chs = np.arange(185, 190)
-            session.chmap['BCI'] = bci_chs
-            warnings.warn("BCI CHANNELS CHANGED!")  
-        
-    elif session.session == "M079_2025_09_25_10_30":
-        if not np.array_equal(session.chmap['BCI'], np.arange(182, 187)):      
-            # Eliminate time before change in bci channels
-            time_of_change = 10*60 #10 minutes
-            df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
-            # Reset time inidces
-            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
-            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
-            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
-            # New bci channels
-            bci_chs = np.arange(182, 187)
-            session.chmap['BCI'] = bci_chs
-            warnings.warn("BCI CHANNELS CHANGED!")          
-        
-    elif session.session == "M079_2025_09_26_10_30":
-        if not np.array_equal(session.chmap['BCI'], np.arange(179, 184)):         
-            # Eliminate time before change in bci channels
-            time_of_change = 10*60 #10 minutes
-            df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
-            # Reset time inidces
-            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
-            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
-            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
-            # New bci channels
-            bci_chs = np.arange(179, 184)
-            session.chmap['BCI'] = bci_chs
-            warnings.warn("BCI CHANNELS CHANGED!")        
-    
-    elif session.session == "M098_2026_01_23_10_00":
-        if not np.array_equal(session.chmap['BCI'], np.arange(276, 281)):      
-            # Eliminate time before change in bci channels
-            time_of_change = 10*60 #10 minutes
-            df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
-            # Reset time inidces
-            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
-            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
-            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
-            # New bci channels
-            bci_chs = np.arange(276, 281)
-            session.chmap['BCI'] = bci_chs
-            warnings.warn("BCI CHANNELS CHANGED!")      
-            
-    elif session.session == "M097_2026_02_08_14_00":
-        if not np.array_equal(session.chmap['BCI'], np.arange(185, 190)):      
-            # Eliminate time before change in bci channels
-            time_of_change = 10*60 #10 minutes
-            df = df[df['idx_trial_start'] > time_of_change/df.bin_size[0]].reset_index(drop=True)
-            # Reset time inidces
-            df['idx_trial_end'] = df['idx_trial_end'] -df['idx_trial_start'][0]
-            df['idx_trial_start'] = df['idx_trial_start'] -df['idx_trial_start'][0]
-            df['trial_id'] = df['trial_id'] - df['trial_id'][0]
-            # New bci channels
-            bci_chs = np.arange(185, 190)
-            session.chmap['BCI'] = bci_chs
-            warnings.warn("BCI CHANNELS CHANGED!")  
-            
-    return session, df
