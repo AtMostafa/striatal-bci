@@ -172,3 +172,65 @@ def get_area_limits(df):
     cp_edge_neuron = np.where(np.isin(df['combined_unit_guide'][0][:,0], cp_edge_ch))[0][0]
 
     return mop_edge_neuron, cp_edge_neuron
+
+
+@session_cache
+def fr_ramping_score(session):
+    """Firing-rate modulation score: 
+    the percentile rank of the most-increasing BCI-channel unit within the population.
+    """
+    def _block_ranges(df, th_times, bin_size, min_block_min=2.0):
+        """Map each concatenated-rate bin to a fixed-threshold block and return the
+        (start, end) bin ranges of blocks lasting at least ``min_block_min`` minutes.
+        """
+        ref = next(c for c in df.columns if c.endswith('_rates'))
+        abs_bins = np.concatenate([
+            row['idx_trial_start'] + np.arange(row[ref].shape[0])
+            for _, row in df.iterrows()
+        ])
+        bin_times = abs_bins * bin_size
+        block_id = np.searchsorted(np.sort(th_times), bin_times, side='right')
+        min_bins = int(min_block_min * 60 / bin_size)
+        ranges = []
+        for bid in np.unique(block_id):
+            idx = np.flatnonzero(block_id == bid)  # contiguous: bin_times is monotonic
+            if idx.size >= min_bins:
+                ranges.append((idx[0], idx[-1] + 1))
+        return ranges
+
+    def _column_slopes(y):
+        """OLS slope (per column) of ``y`` (n_bins, n_units) vs bin index.
+        Returns slope of y = bx + a:  b = Σ(x - x̄)(y - ȳ) / Σ(x - x̄)²"""
+        x = np.arange(y.shape[0])
+        xc = x - x.mean()
+        yc = y - y.mean(axis=0, keepdims=True)
+        return (xc @ yc) / (xc @ xc)
+
+    df = pyalTools.preprocess_general(
+        session.pyal, 
+        remove_mua=True,
+        remove_low_firing_neurons=True
+    )
+    session, df, bci_chs, bci_neurons = get_bci_channels(session, df)
+
+    bin_size = df['bin_size'].iloc[0]
+    rates = np.concatenate(df['combined_rates'])  # (n_bins, n_units) -- all units
+    n_units = rates.shape[1]
+
+    _, th_times = session.get_log_data('firing_rate_th')
+    th_times = np.asarray(th_times, dtype=float)
+    ranges = _block_ranges(df, th_times, bin_size)
+    if len(ranges) == 0:
+        raise ValueError('no fixed-threshold block long enough')
+
+    frac_smaller = np.empty((len(ranges), n_units))
+    for i, (s, e) in enumerate(ranges):
+        sl = _column_slopes(rates[s:e]) / bin_size  # Hz
+        sorted_sl = np.sort(sl)
+        frac_smaller[i] = np.searchsorted(sorted_sl, sl, side='left') / n_units
+
+    interim_score = np.median(frac_smaller, axis=0)  # (n_units,)
+    best_bci_interim = interim_score[bci_neurons].max()
+    score = (interim_score < best_bci_interim).mean()
+
+    return score, interim_score, bci_neurons
