@@ -229,8 +229,8 @@ def fr_ramping_score(session):
         sorted_sl = np.sort(sl)
         frac_smaller[i] = np.searchsorted(sorted_sl, sl, side='left') / n_units
 
-    interim_score = np.median(frac_smaller, axis=0)  # (n_units,)
-    best_bci_interim = interim_score[bci_neurons].max()
-    score = (interim_score < best_bci_interim).mean()
+    unit_rank_over_blocks = np.mean(frac_smaller, axis=0)  # (n_units,)
+    best_bci_rank = unit_rank_over_blocks[bci_neurons].max()
+    score = (unit_rank_over_blocks < best_bci_rank).mean()
 
-    return score, interim_score, bci_neurons
+    return score, unit_rank_over_blocks, bci_neurons
