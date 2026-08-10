@@ -7,6 +7,7 @@ import pandas as pd
 from sklearn.decomposition import PCA
 from . import pyalTools, dataTools, logTools
 from .cacheTools import session_cache
+from ..config import defs
 
 
 @session_cache
@@ -175,9 +176,10 @@ def get_area_limits(df):
 
 
 @session_cache
-def fr_ramping_score(session):
-    """Firing-rate modulation score: 
-    the percentile rank of the most-increasing BCI-channel unit within the population.
+def fr_ramping_score(session, n_iter=1000):
+    """Firing-rate ramping score: where the best-ramping BCI-channel unit (highest
+    mean within-block rank across blocks) falls, as a percentile, among the best units
+    of same-sized, channel-neighbouring groups drawn from the rest of the population.
     """
     def _block_ranges(df, th_times, bin_size, min_block_min=2.0):
         """Map each concatenated-rate bin to a fixed-threshold block and return the
@@ -206,8 +208,13 @@ def fr_ramping_score(session):
         yc = y - y.mean(axis=0, keepdims=True)
         return (xc @ yc) / (xc @ xc)
 
+    def _group_score(block_ranks, neuron_idx):
+        """Highest mean-across-blocks rank among `neuron_idx` (i.e. the group's
+        best-performing unit, judged by its average rank across blocks)."""
+        return block_ranks[:, neuron_idx].mean(axis=0).max()
+
     df = pyalTools.preprocess_general(
-        session.pyal, 
+        session.pyal,
         remove_mua=True,
         remove_low_firing_neurons=True
     )
@@ -223,14 +230,24 @@ def fr_ramping_score(session):
     if len(ranges) == 0:
         raise ValueError('no fixed-threshold block long enough')
 
-    frac_smaller = np.empty((len(ranges), n_units))
+    block_ranks = np.empty((len(ranges), n_units))
     for i, (s, e) in enumerate(ranges):
         sl = _column_slopes(rates[s:e]) / bin_size  # Hz
         sorted_sl = np.sort(sl)
-        frac_smaller[i] = np.searchsorted(sorted_sl, sl, side='left') / n_units
+        block_ranks[i] = np.searchsorted(sorted_sl, sl, side='left') / n_units
 
-    unit_rank_over_blocks = np.mean(frac_smaller, axis=0)  # (n_units,)
-    best_bci_rank = unit_rank_over_blocks[bci_neurons].max()
-    score = (unit_rank_over_blocks < best_bci_rank).mean()
+    bci_score = _group_score(block_ranks, bci_neurons)
 
-    return score, unit_rank_over_blocks, bci_neurons
+    channels = df['combined_unit_guide'][0][:, 0]
+    non_bci_neurons = np.setdiff1d(np.arange(n_units), bci_neurons)
+    non_bci_by_channel = non_bci_neurons[np.argsort(channels[non_bci_neurons])]
+    n_bci = len(bci_neurons)
+    max_start = len(non_bci_by_channel) - n_bci
+    null_scores = np.array([
+        _group_score(block_ranks, non_bci_by_channel[start:start + n_bci])
+        for start in defs.rng.integers(0, max_start + 1, size=n_iter)
+    ])
+
+    score = np.mean(null_scores < bci_score)
+
+    return score, bci_score, null_scores, bci_neurons
