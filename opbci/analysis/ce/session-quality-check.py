@@ -286,7 +286,7 @@ def plot_rmse(ax, session_name):
 
     rms = rms[rms < 1000]
 
-    bins = np.linspace(0, 10, 50)
+    bins = np.linspace(0, int(np.ceil(max(rms))), int(np.ceil(max(rms)))*5)
     ax.hist(rms, bins=bins, alpha=0.5, density=True, label=session_name)
     if len(bci_rms) > 0:
         for i in range(len(bci_rms) - 1):
