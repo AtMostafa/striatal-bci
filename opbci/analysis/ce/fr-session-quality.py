@@ -122,11 +122,14 @@ def _load_licking_data(session_name):
     n_bins = int(df["idx_trial_end"].iat[-1])
     time = np.arange(n_bins) * bin_size
 
+    has_catch_reward = "idx_catch_reward" in df.columns
+    has_catch_cursor_match = "idx_catch_cursor_match" in df.columns
+
     lick = np.zeros(n_bins, dtype=np.uint8)
     reward = np.zeros(n_bins, dtype=np.uint8)
     cursor_match = np.zeros(n_bins, dtype=np.uint8)
-    catch_reward = np.zeros(n_bins, dtype=np.uint8)
-    catch_cursor_match = np.zeros(n_bins, dtype=np.uint8)
+    catch_reward = np.zeros(n_bins, dtype=np.uint8) if has_catch_reward else None
+    catch_cursor_match = np.zeros(n_bins, dtype=np.uint8) if has_catch_cursor_match else None
 
     for _, row in df.iterrows():
         idx = row["idx_lick"] + row["idx_trial_start"]
@@ -138,11 +141,13 @@ def _load_licking_data(session_name):
         idx = row["idx_cursor_match"] + row["idx_trial_start"]
         cursor_match[idx] = 1
 
-        idx = row["idx_catch_reward"] + row["idx_trial_start"]
-        catch_reward[idx] = 1
+        if has_catch_reward:
+            idx = row["idx_catch_reward"] + row["idx_trial_start"]
+            catch_reward[idx] = 1
 
-        idx = row["idx_catch_cursor_match"] + row["idx_trial_start"]
-        catch_cursor_match[idx] = 1
+        if has_catch_cursor_match:
+            idx = row["idx_catch_cursor_match"] + row["idx_trial_start"]
+            catch_cursor_match[idx] = 1
 
     return {
         "bin_size": bin_size,
@@ -195,10 +200,23 @@ def plot_licking_overall(ax_lick, ax_reward, session_name, lick_data):
 
 def _lick_raster_around_event(ax, session_name, lick_data, event_key, event_label,
                                pre_time=5, post_time=10):
+    event = lick_data[event_key]
+
+    if event is None:
+        ax.text(
+            0.5, 0.5,
+            f"No '{event_key}' data\nfor this session",
+            ha="center", va="center", fontsize=9, color="gray",
+            transform=ax.transAxes,
+        )
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_title(f"Lick raster around {event_label}", fontsize=9)
+        return
+
     bin_size = lick_data["bin_size"]
     n_bins = lick_data["n_bins"]
     lick = lick_data["lick"]
-    event = lick_data[event_key]
 
     pre_bins = int(pre_time / bin_size)
     post_bins = int(post_time / bin_size)
