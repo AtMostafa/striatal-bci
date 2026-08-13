@@ -162,7 +162,23 @@ def preprocess_general(df, min_len_trial=2, remove_mua=False, remove_low_firing_
     """
     df = convert_pyal_to_trial_df(df)
 
-    # Remove untis labeled as mua from all the areas    
+    # Check for last trials missing spiking data (Ephys stopped too early)
+    spike_fields = [col for col in df.columns if col.endswith('_spikes')]
+    for area in spike_fields:
+        n_units = np.array([arr.shape[1] for arr in df[area]])
+        n_units_ref = n_units[0]
+        mismatched = np.flatnonzero(n_units != n_units_ref)
+        if mismatched.size == 0:
+            continue
+        if np.array_equal(mismatched, np.arange(len(df) - mismatched.size, len(df))):
+            warnings.warn(f"Dropping last {mismatched.size} trial: no spiking data")
+            df = df.iloc[:mismatched[0]].reset_index(drop=True)
+        else:
+            raise ValueError(
+                f"'{area}' inconsistent unit count across trials in {area}"
+            )
+
+    # Remove untis labeled as mua from all the areas
     if remove_mua:
         areas = [col.split("_")[0] for col in df.columns if col.endswith('_kslabel')] 
         for area in areas:
