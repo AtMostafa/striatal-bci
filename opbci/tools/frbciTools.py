@@ -5,7 +5,7 @@ import pyaldata as pyal
 import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.decomposition import PCA
-from . import pyalTools, dataTools, logTools
+from . import pyalTools, dataTools, logTools, latents
 from .cacheTools import session_cache
 from ..config import defs
 
@@ -251,3 +251,43 @@ def fr_ramping_score(session, n_iter=1000):
     score = np.mean(null_scores < bci_score)
 
     return score, bci_score, null_scores, bci_neurons
+
+@session_cache
+def frbci_manifold_contribution_score(session: dataTools.bci_session, n_iter=1000):
+    """
+    Session-wide score for how much BCI-channel units contribute to the BCI-area PCA
+    manifold, comparable across sessions with different unit counts and different
+    numbers of BCI units.
+    score is the probability of BCI manifold contribution being more than chance.
+    similar to `frbciTools.fr_ramping_score`
+    """
+    df = pyalTools.preprocess_general(session.pyal, remove_mua=True,
+                                      remove_low_firing_neurons=True)
+    session, df, bci_chs, _ = get_bci_channels(session, df)
+
+    bci_area = get_bci_area(df, bci_chs)
+    rates = np.concatenate(df[bci_area + '_rates'])
+    area_chs = df[bci_area + '_unit_guide'][0][:, 0]
+    bci_neurons = np.where(np.isin(area_chs, bci_chs))[0]
+    n_units = rates.shape[1]
+
+    pca = PCA(n_components=min(defs.n_components, n_units), svd_solver='full').fit(rates)
+    rm = latents.unit_pca_contribution(pca, rates)
+
+    sorted_rm = np.sort(rm)
+    ranks = np.searchsorted(sorted_rm, rm, side='left') / n_units
+
+    bci_score = ranks[bci_neurons].max()
+
+    non_bci_neurons = np.setdiff1d(np.arange(n_units), bci_neurons)
+    non_bci_by_channel = non_bci_neurons[np.argsort(area_chs[non_bci_neurons])]
+    n_bci = len(bci_neurons)
+    max_start = len(non_bci_by_channel) - n_bci
+    null_scores = np.array([
+        ranks[non_bci_by_channel[start:start + n_bci]].max()
+        for start in defs.rng.integers(0, max_start + 1, size=n_iter)
+    ])
+
+    score = np.mean(null_scores < bci_score)
+
+    return score, bci_score, null_scores, bci_neurons, bci_area
