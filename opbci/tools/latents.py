@@ -49,7 +49,7 @@ def unit_manifold_contribution(
     Per-unit contribution to a PCA manifold (Cadima & Jolliffe, 1995).
 
     For each original unit (variable) ``i``, quantifies how that *single* unit
-    relates to the ``m``-dimensional manifold spanned by the retained principal
+    relates to the ``m``-dimensional manifold spanned by the principal
     components. Following Cadima & Jolliffe, the measure is built from the 
     variable-PC correlations (their eq. 1).
 
