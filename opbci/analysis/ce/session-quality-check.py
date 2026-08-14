@@ -36,6 +36,91 @@ from opbci import params, dataTools, pyalTools, frbciTools, profileTools
 profile = profileTools.profile()
 
 # --------------------------------------------------------------------------- #
+# Shared region colors, consistent with the neuron-count bar plot:
+#   mop, cp (excluding dls), dls, and "other" (unassigned / in-between
+#   channels or neurons, same bucket as the "all_*" fields / total bar).
+# --------------------------------------------------------------------------- #
+REGION_ORDER = ["mop", "cp", "dls", "other"]
+REGION_COLORS = {
+    "mop": "tab:blue",
+    "cp": "tab:orange",
+    "dls": "tab:green",
+    "other": "tab:red",
+}
+REGION_DISPLAY_NAMES = {
+    "mop": "mop",
+    "cp": "ventral striatum",
+    "dls": "dls",
+    "other": "other",
+}
+DLS_CHANNEL_THRESHOLD = 120
+
+
+def _get_neuron_region_labels(df):
+    """
+    Return an array of region labels ('mop', 'cp', 'dls', 'other'), one per
+    neuron, in the same order as df's `combined_*` fields (e.g.
+    `combined_rates`). Mirrors the sorting logic of
+    pyalTools.combine_neural_fields so the label order lines up exactly with
+    the already-combined/sorted neural fields.
+    """
+    areas = [col.split("_")[0] for col in df.columns if col.endswith("_spikes")
+              and not col.startswith("combined")]
+
+    labels = []
+    unit_guides = []
+    for area in areas:
+        ug = np.asarray(df[area + "_unit_guide"][0])
+        ug_col0 = ug[:, 0] if ug.ndim > 1 else ug
+        unit_guides.append(ug)
+
+        if area == "cp":
+            area_labels = np.where(ug_col0 > DLS_CHANNEL_THRESHOLD, "dls", "cp")
+        elif area == "mop":
+            area_labels = np.full(ug_col0.shape[0], "mop")
+        else:
+            area_labels = np.full(ug_col0.shape[0], "other")
+        labels.append(area_labels)
+
+    combined_unit_guide = np.vstack(unit_guides)
+    labels = np.hstack(labels)
+    sort_idx = np.argsort(combined_unit_guide[:, 0])
+    return labels[sort_idx]
+
+
+def _get_channel_region_labels(chmap, n_channels):
+    """
+    Return an array of region labels ('mop', 'cp', 'dls', 'other'), one per
+    channel index (0..n_channels-1), based on chmap['mop'] / chmap['cp'],
+    with the cp>120 slice reassigned to 'dls'. Channels not present in
+    chmap['mop'] or chmap['cp'] are labeled 'other'.
+    """
+    labels = np.full(n_channels, "other", dtype=object)
+
+    mop_idx = np.asarray(chmap.get("mop", []), dtype=int)
+    cp_idx = np.asarray(chmap.get("cp", []), dtype=int)
+
+    dls_mask = cp_idx > DLS_CHANNEL_THRESHOLD
+    dls_idx = cp_idx[dls_mask]
+    cp_only_idx = cp_idx[~dls_mask]
+
+    labels[mop_idx] = "mop"
+    labels[cp_only_idx] = "cp"
+    labels[dls_idx] = "dls"
+    return labels
+
+
+def _stacked_region_hist(ax, values, region_labels, bins, density=False):
+    """Plot a stacked histogram of `values`, split and colored by region."""
+    grouped = [values[region_labels == r] for r in REGION_ORDER]
+    colors = [REGION_COLORS[r] for r in REGION_ORDER]
+    display_labels = [REGION_DISPLAY_NAMES[r] for r in REGION_ORDER]
+    ax.hist(
+        grouped, bins=bins, stacked=True, color=colors,
+        label=display_labels, alpha=0.85, density=density,
+    )
+
+# --------------------------------------------------------------------------- #
 # Individual plot builders. Each draws onto the axes it is given.
 # --------------------------------------------------------------------------- #
 
@@ -55,7 +140,9 @@ def plot_overall_firing_rate(ax, session_name):
     all_rates = np.vstack(df.combined_rates)
     avg_fr = np.mean(all_rates, axis=0)
 
-    ax.hist(avg_fr, bins=50, alpha=0.5, label="All neurons")
+    region_labels = _get_neuron_region_labels(df)
+    _stacked_region_hist(ax, avg_fr, region_labels, bins=50)
+
     if len(bci_neurons) > 0:
         for i in range(len(bci_neurons) - 1):
             ax.axvline(avg_fr[bci_neurons[i + 1]], color='k', linestyle='--', alpha=0.5)
@@ -275,19 +362,21 @@ def plot_rmse(ax, session_name):
     chmap = session.chmap
 
     data, _ = session.get_log_data("rms_thresholds")
-    rms = np.abs(np.asarray(data[0]).ravel()) / abs(float(session.config["RmsFactor"]))
+    rms_raw = np.abs(np.asarray(data[0]).ravel()) / abs(float(session.config["RmsFactor"]))
 
     bci_rms = np.array([])
     try:
-        bci_rms = rms[chmap["bci"]]
+        bci_rms = rms_raw[chmap["bci"]]
         bci_rms = bci_rms[bci_rms < 1000]
     except (KeyError, IndexError, TypeError) as e:
         print(f"No BCI channels found for session {session_name}, skipping BCI markers: {e}")
 
-    rms = rms[rms < 1000]
+    rms = rms_raw[rms_raw < 1000]
+    channel_labels = _get_channel_region_labels(chmap, len(rms_raw))[rms_raw < 1000]
 
-    bins = np.linspace(0, int(np.ceil(max(rms))), int(np.ceil(max(rms)))*5)
-    ax.hist(rms, bins=bins, alpha=0.5, density=True, label=session_name)
+    bins = np.linspace(0, int(np.ceil(max(rms))), int(np.ceil(max(rms))) * 5)
+    _stacked_region_hist(ax, rms, channel_labels, bins=bins, density=True)
+
     if len(bci_rms) > 0:
         for i in range(len(bci_rms) - 1):
             ax.axvline(bci_rms[i], color="k", linestyle="--", alpha=0.5)
