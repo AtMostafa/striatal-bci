@@ -12,7 +12,7 @@ Usage
 
 Example
 -------
-    python session_quality_report.py M126_2026_08_08_14_00 -o M126_report.pdf
+    python session-quality-check.py M126_2026_08_08_14_00
 
 Panels produced (all on one page):
     Row 1: Overall firing-rate histogram | Good-neuron counts | Good+MUA
