@@ -1,6 +1,9 @@
 import ast
+import os
 import re
 import shutil
+import tempfile
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +15,7 @@ from .. import params
 # after stripping). Anything here is coerced to a real Python bool.
 _TRUE_STRINGS = {"true", "t", "yes", "y"}
 _FALSE_STRINGS = {"false", "f", "no", "n"}
+TRIM_COLUMNS = ("start_s", "end_s")
 
 # Strings that look like a plain int / float, used to coerce numeric-as-text
 # cells. Deliberately strict so values like 'nan', 'inf', or '1_000' are left
@@ -64,8 +68,32 @@ class profile:
         if not self.rds_profile_path.exists():
             return
 
-        # Copy the file from RDS to local path, overwriting if it exists
-        shutil.copy2(self.rds_profile_path, self.profile_path)
+        # Every call verifies against RDS, but the transfer only happens when the master has
+        # actually changed. `shutil.copy2` preserves mtime, so a matching (mtime, size) pair
+        # means the local mirror is byte-identical to the master.
+        remote_stat = self.rds_profile_path.stat()
+        if self.profile_path.exists():
+            local_stat = self.profile_path.stat()
+            if (local_stat.st_mtime_ns, local_stat.st_size) == (
+                remote_stat.st_mtime_ns,
+                remote_stat.st_size,
+            ):
+                return
+
+        self.profile_path.parent.mkdir(parents=True, exist_ok=True)
+        handle, temp_name = tempfile.mkstemp(
+            dir=self.profile_path.parent,
+            prefix=self.profile_path.name + ".",
+            suffix=".tmp",
+        )
+        os.close(handle)
+        temp_path = Path(temp_name)
+        try:
+            shutil.copy2(self.rds_profile_path, temp_path)
+            os.replace(temp_path, self.profile_path)
+        except BaseException:
+            temp_path.unlink(missing_ok=True)
+            raise
 
     def load_profile(self) -> dict:
         """
@@ -80,15 +108,12 @@ class profile:
         if not self.profile_path.exists():
             raise FileNotFoundError(f"Profile file not found: {self.profile_path}")
 
-        # Load the Excel file to get sheet names (animal IDs)
-        with pd.ExcelFile(self.profile_path) as excel_file:
-            animal_ids = excel_file.sheet_names
+        sheets = pd.read_excel(self.profile_path, sheet_name=None)
 
         profile_dict = {}
 
         # Process each sheet (each animal)
-        for animal_id in animal_ids:
-            df = pd.read_excel(self.profile_path, sheet_name=animal_id)
+        for animal_id, df in sheets.items():
             # Normalise column headers (drop stray whitespace, force to str) so a
             # header typed as " has_feedback" still maps to the expected key.
             df.columns = [str(c).strip() for c in df.columns]
@@ -399,3 +424,52 @@ class profile:
                     values.add(val)
         return sorted(values)
 
+    # For code that has a session name but no profile to hand, notably the preprocessing
+    # pipeline and the cache decorator.
+    @staticmethod
+    def get_session_row(session_name: str, **profile_kwargs) -> dict | None:
+        """
+        Return one session's profile row as a dict, or None if it cannot be read.
+
+        Parameters
+        ----------
+        session_name : str
+            Full session name, e.g. "M079_2025_09_30_11_30".
+        **profile_kwargs
+            Forwarded to `profile`, e.g. ``profile_path`` to read a different workbook.
+        """
+        try:
+            return profile(**profile_kwargs).get_session(session_name)
+        except FileNotFoundError:
+            warnings.warn(f"No profile found at {params.profilePath} and none on RDS")
+            return None
+        except ValueError:
+            return None
+
+    @staticmethod
+    def get_trim(session_name: str, **profile_kwargs) -> tuple[float | None, float | None]:
+        """
+        Return a session's usable window as ``(start_s, end_s)`` in seconds.
+
+        Raises
+        ------
+        ValueError
+            If a trim cell holds something that is not a number, e.g. "1200s" or a textual
+            boolean. Applies to the cell as `load_profile` normalised it.
+        """
+        row = profile.get_session_row(session_name, **profile_kwargs)
+        if row is None:
+            return None, None
+
+        bounds = []
+        for column in TRIM_COLUMNS:
+            # blank cells are dropped by `load_profile`, so a missing key means "no bound"
+            value = row.get(column)
+            if value is None:
+                bounds.append(None)
+            elif not isinstance(value, (int, float)):
+                raise ValueError(f"Session '{session_name}': profile column '{column}' holds {value!r}")
+            else:
+                bounds.append(float(value))
+
+        return bounds[0], bounds[1]

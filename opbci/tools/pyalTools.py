@@ -7,12 +7,55 @@ import pyaldata as pyal
 from sklearn.decomposition import PCA
 
 from ..config import defs
-from . import dataTools
+from . import dataTools, profileTools
 
 
-def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
-    """ 
+def _apply_profile_trim(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Drop the trials that fall outside the usable window recorded in the profile.
+    """
+    session_name = df['session'].iloc[0]
+    start_s, end_s = profileTools.profile.get_trim(session_name)
+    if start_s is None and end_s is None:
+        return df
+
+    if start_s is not None and end_s is not None and end_s <= start_s:
+        raise ValueError(
+            f"Session '{session_name}': empty profile trim window"
+        )
+    if not df['idx_trial_start'].is_monotonic_increasing:
+        raise ValueError(
+            f"Session '{session_name}': 'idx_trial_start' does not increase"
+        )
+
+    bin_size = df['bin_size'].iloc[0]
+    trial_start = df['idx_trial_start'].to_numpy() * bin_size
+    trial_end = df['idx_trial_end'].to_numpy() * bin_size
+    keep = np.ones(len(df), dtype=bool)
+    if start_s is not None:
+        keep &= trial_start >= start_s
+    if end_s is not None:
+        keep &= trial_end <= end_s
+
+    if not keep.any():
+        raise ValueError(
+            f"Session '{session_name}': profile trim [{start_s}, {end_s}] leaves no trials"
+        )
+
+    trimmed = df[keep].reset_index(drop=True)
+    warnings.warn(
+        f"Session '{session_name}': profile trim [{start_s}, {end_s}] s kept "
+    )
+    return trimmed
+
+
+def convert_pyal_to_trial_df(df: pd.DataFrame, apply_trim: bool = True) -> pd.DataFrame:
+    """
     Convert a DataFrame from BND's pyaldata format to a trial-based DataFrame.
+
+    apply_trim (bool): (default = True) drop trials outside the `start_s` / `end_s` window
+        recorded in the profile. Pass False to see the whole session, which is what you need
+        when deciding the trim in the first place.
     """
     FIXED_COLS_SUFFIX = (
         '_chan_best',
@@ -145,22 +188,26 @@ def convert_pyal_to_trial_df(df: pd.DataFrame) -> pd.DataFrame:
             df2.rename(columns={col: col.lower()}, inplace=True)
     df2.attrs['note']= 'bnd pyal data converted by `convert_pyal_to_trial_df'
 
+    if apply_trim:
+        df2 = _apply_profile_trim(df2)
+
     return df2
 
 
-def preprocess_general(df, min_len_trial=2, remove_mua=False, remove_low_firing_neurons=True, get_firing_rates=True):
+def preprocess_general(df, min_len_trial=2, remove_mua=False, remove_low_firing_neurons=True, get_firing_rates=True, apply_trim=True):
     """
     This function is the general preprocessing
-    
+
     INPUTS
     df(pandas dataframe): pyaldata dataframe
     min_len_trial (int): (default = 2) Remove trials with length < min_len_trial. If you want to discard short trials. Remove len=1 trials is useful becuase the numpy arrays will trigger a lot of errors in the pyaldata funcions
     remove_mua (bool): (default = True) Remove all units labeled as mua from kilosort.
-    
-    OUTPUTs:    
+    apply_trim (bool): (default = True) Drop trials outside the `start_s` / `end_s` window recorded in the profile. Pass False to see the whole session, which is what you need when deciding the trim in the first place.
+
+    OUTPUTs:
     df(pandas dataframe): preprocessed pyaldata dataframe
     """
-    df = convert_pyal_to_trial_df(df)
+    df = convert_pyal_to_trial_df(df, apply_trim=apply_trim)
 
     # Check for last trials missing spiking data (Ephys stopped too early)
     spike_fields = [col for col in df.columns if col.endswith('_spikes')]

@@ -44,14 +44,34 @@ def _params_repr(func, args, kwargs, session_param) -> str:
     return repr({k: params[k] for k in sorted(params)})
 
 
+def _profile_repr(session) -> str | None:
+    """Deterministic representation of the session's profile row, so that editing the
+    profile invalidates the caches derived from it.
+
+    Returns ``None`` when the profile cannot be read, in which case the check is skipped.
+    """
+    from . import profileTools
+
+    name = getattr(session, "session", None) or Path(session).name
+    row = profileTools.profile.get_session_row(name)
+    if row is None:
+        return None
+    normalised = {
+        key: float(val) if isinstance(val, (int, float)) and not isinstance(val, bool) else val
+        for key, val in row.items()
+    }
+    return repr({key: normalised[key] for key in sorted(normalised)})
+
+
 def session_cache(_func=None, *, cache_name=None, session_arg=0, verbose=False):
     """Decorator: cache a session-based function's output to a pickle in the
     session directory.
 
-    On every call the cache is reused only if all three hold:
+    On every call the cache is reused only if all four hold:
       1. the pickle file exists in the session directory,
       2. the call parameters match those stored in the pickle,
-      3. the function's source code matches the version stored in the pickle.
+      3. the function's source code matches the version stored in the pickle,
+      4. the session's profile row matches the one stored in the pickle.
     Otherwise the function is rerun and the pickle is overwritten.
 
     The wrapped function gains two keywords:
@@ -103,6 +123,7 @@ def session_cache(_func=None, *, cache_name=None, session_arg=0, verbose=False):
             func_version = _func_version(func)
             params_repr = _params_repr(func, args, kwargs, session_param)
             params_hash = _hash_text(params_repr)
+            profile_repr = _profile_repr(session)
 
             if not force and cache_file.exists():
                 try:
@@ -111,6 +132,7 @@ def session_cache(_func=None, *, cache_name=None, session_arg=0, verbose=False):
                     if (
                         cached.get("func_version") == func_version
                         and cached.get("params_hash") == params_hash
+                        and cached.get("profile_repr") == profile_repr
                     ):
                         if verbose:
                             print(f"[session_cache] hit: {func.__name__} <- {cache_file}")
@@ -125,6 +147,7 @@ def session_cache(_func=None, *, cache_name=None, session_arg=0, verbose=False):
                 "func_version": func_version,
                 "params_hash": params_hash,
                 "params_repr": params_repr,
+                "profile_repr": profile_repr,
                 "result": result,
             }
             try:
