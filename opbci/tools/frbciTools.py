@@ -16,7 +16,7 @@ def frbci_preprocess(session, pca_dims = 10, bci_rate_sum = True) -> pd.DataFram
     df0 = pyalTools.preprocess_general(session.pyal)
     # df0 = pyal.combine_time_bins(df0, int(defs.BIN_SIZE / df0['bin_size'][0]))
     
-    session = correct_changing_bci_channels(session)
+    session = correct_changing_bci_channels(session, df0)
     
     df0 = pyal.select_trials(df0, f"trial_length > {1 / df0["bin_size"][0]}")
 
@@ -47,7 +47,7 @@ def frbci_preprocess(session, pca_dims = 10, bci_rate_sum = True) -> pd.DataFram
     return df0
 
 
-def correct_changing_bci_channels(session) -> dataTools.bci_session:
+def correct_changing_bci_channels(session, df) -> dataTools.bci_session:
     """check whether BCI channels are the same throughout the session. Raise and error if they changed.
     Also corrects the chmap if neccessary.
     """
@@ -55,9 +55,14 @@ def correct_changing_bci_channels(session) -> dataTools.bci_session:
         session = dataTools.bci_session(session)
     try:
         ch_list, ch_list_t = session.get_log_data('BCI_ch_list')
+        trial_start_s = df['idx_trial_start'].iloc[0] * df['bin_size'].iloc[0]
+        trial_end_s = df['idx_trial_start'].iloc[-1] * df['bin_size'].iloc[0]
+        in_range_idx = [index for index, t in enumerate(ch_list_t) if trial_start_s <= t <= trial_end_s]
+        ch_list = [ch_list[index] for index in in_range_idx]
+        ch_list_t = [ch_list_t[index] for index in in_range_idx]
         session.chmap['BCI'] = ch_list[0] # Update the channel map in case there was a BCI channel change outside the session
-    except ValueError:
-        same_bci_ch = True # Assume bci channels are the same if log data not found
+    except (ValueError, IndexError):
+        same_bci_ch = True # Assume bci channels are the same if log data not found (or none within this df's trial window)
     else:
         same_bci_ch = np.all([x == ch_list[0] for x in ch_list])  # True/False
     
@@ -85,7 +90,7 @@ def get_bci_channels(session, df):
         `session` and `df` may be updated if bci channels changed during the session.
     """
     
-    session = correct_changing_bci_channels(session)
+    session = correct_changing_bci_channels(session, df)
     bci_chs = session.chmap['BCI']
     if 'combined_unit_guide' not in df.columns:
         df = pyalTools.combine_neural_fields(df)
