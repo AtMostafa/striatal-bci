@@ -49,6 +49,7 @@ class bci_session:
         self._hold_times: np.ndarray | None = None  # the hold times
         self._bin_size: float | None = None  # the bin size in seconds
         self._prerec: pd.DataFrame | None = None  # prerec in pyaldata format
+        self._bci_area: str | None = None  # brain area containing BCI channels
         self._log_rezero_correction: None | float = None  # whether timestamp has been rezeroed
         
     def __repr__(self):
@@ -166,6 +167,23 @@ class bci_session:
         if self._config is None:
             self._config = logTools.load_bci_config(self.df)
         return self._config
+
+    @property
+    def bci_area(self) -> str:
+        "identify the brain area containing the BCI channels (mop or cp)"
+        if self._bci_area is None:
+            try:
+                bci_chs = self.chmap['BCI']
+            except KeyError:
+                self._bci_area = ""
+                return self._bci_area
+            areas = [col.split("_")[0] for col in self.pyal.columns if col.endswith('_unit_guide')]
+            for area in areas:
+                ch_mask = np.isin(self.pyal[area+'_unit_guide'][0][:,0], bci_chs)
+                if np.sum(ch_mask) > 0:
+                    self._bci_area = area.lower()
+                    break
+        return self._bci_area
 
     def get_hold_times(self) -> tuple[np.ndarray, np.ndarray]:
         """
