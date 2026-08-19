@@ -237,7 +237,8 @@ def simulate_online_rrr(predictor_counts,
                         gaussian_sigma=1.5,
                         rank=2,
                         bin_size=None,
-                        chunk_win=5000):
+                        chunk_win=5000,
+                        pca_buffer_win=None):
     """
     Replay the closed-loop RRR read-out bin by bin, as NODE2/NODE3 compute it online: per bin,
     sqrt + smooth the last `window_size` counts, PCA-project each area, demean, read out RRR R2.
@@ -245,40 +246,151 @@ def simulate_online_rrr(predictor_counts,
     INPUTS: predictor_counts/response_counts(np.array): TxN raw spike counts (X=M1, Y=Str).
     window_size(int)=`NumPastBins`, n_pc(int)=`N_PC`, gaussian_sigma(float)=`SpikeFilterSigma`,
     rank(int), bin_size(float): only used to scale `t`. chunk_win(int): bounds strided-copy size.
+    pca_buffer_win(int, optional): if given, refit each area's PCA basis every `pca_buffer_win`
+    bins on non-overlapping blocks -- as the rig's `data_buffer.py` does for its live 5-minute
+    buffer -- and apply each completed fit to the block that follows it (a window is always
+    projected with whichever basis is currently active at the window's *last* bin, matching
+    `NODE2_pca_projection` reading a single shared `pca_matrix`). The first block has no prior
+    basis (the rig seeds its first fit from a pre-recording that isn't logged offline), so it
+    bootstraps by fitting on and projecting itself -- callers should treat that block as warm-up
+    and exclude it from downstream analysis. None (default) fits one basis on the whole session,
+    as before, and this is exactly the pca_buffer_win=None code path from before this argument
+    was added -- unaffected by it.
 
     OUTPUT: r2(np.array) one per bin from `window_size-1` on, nan where rrr failed.
     t(np.array): time of each window's *last* bin (bins, or seconds if `bin_size` given).
     """
     assert predictor_counts.shape[0] == response_counts.shape[0], "both areas must have the same number of bins"
 
+    n_bins = predictor_counts.shape[0]
     # gaussian_filter1d along axis 0 is linear: filtering a window == G @ window
     G = gaussian_filter1d(np.eye(window_size), gaussian_sigma, axis=0, mode='nearest')
-
-    # PCA per area, fit once on the whole session (filt_spikes = sqrt + gaussian, as the rig fits)
-    Zx_all = np.sqrt(predictor_counts) @ PCA(n_pc).fit(filt_spikes(predictor_counts, gaussian_sigma)).components_.T
-    Zy_all = np.sqrt(response_counts) @ PCA(n_pc).fit(filt_spikes(response_counts, gaussian_sigma)).components_.T
-
-    n_windows = predictor_counts.shape[0] - window_size + 1
+    n_windows = n_bins - window_size + 1
     r2 = np.full(n_windows, np.nan)
-    for start in range(0, n_windows, chunk_win):
-        stop = min(start + chunk_win, n_windows)
-        # windows starting in [start, stop) reach `window_size-1` bins further
-        Zx = dataTools.sliding_window_view(Zx_all[start: stop + window_size - 1], window_size, 1)
-        Zy = dataTools.sliding_window_view(Zy_all[start: stop + window_size - 1], window_size, 1)
-        # smooth within each window and demean it, as NODE2/NODE3 do
-        Zx = np.einsum('ij,njk->nik', G, Zx)
-        Zy = np.einsum('ij,njk->nik', G, Zy)
-        Zx -= Zx.mean(axis=1, keepdims=True)
-        Zy -= Zy.mean(axis=1, keepdims=True)
 
-        for i, (win_x, win_y) in enumerate(zip(Zx, Zy)):
-            try:
-                r2[start + i] = similarity.rrr(win_x, win_y, rank)
-            except Exception:
-                r2[start + i] = np.nan
+    if pca_buffer_win is None:
+        # PCA per area, fit once on the whole session (filt_spikes = sqrt + gaussian, as the rig fits)
+        Zx_all = np.sqrt(predictor_counts) @ PCA(n_pc).fit(filt_spikes(predictor_counts, gaussian_sigma)).components_.T
+        Zy_all = np.sqrt(response_counts) @ PCA(n_pc).fit(filt_spikes(response_counts, gaussian_sigma)).components_.T
+
+        for start in range(0, n_windows, chunk_win):
+            stop = min(start + chunk_win, n_windows)
+            # windows starting in [start, stop) reach `window_size-1` bins further
+            Zx = dataTools.sliding_window_view(Zx_all[start: stop + window_size - 1], window_size, 1)
+            Zy = dataTools.sliding_window_view(Zy_all[start: stop + window_size - 1], window_size, 1)
+            # smooth within each window and demean it, as NODE2/NODE3 do
+            Zx = np.einsum('ij,njk->nik', G, Zx)
+            Zy = np.einsum('ij,njk->nik', G, Zy)
+            Zx -= Zx.mean(axis=1, keepdims=True)
+            Zy -= Zy.mean(axis=1, keepdims=True)
+
+            for i, (win_x, win_y) in enumerate(zip(Zx, Zy)):
+                try:
+                    r2[start + i] = similarity.rrr(win_x, win_y, rank)
+                except Exception:
+                    r2[start + i] = np.nan
+    else:
+        # With a basis that changes over time, projection and within-window smoothing no
+        # longer commute (a window can straddle a refit that swaps the basis), so -- unlike
+        # the whole-session path above -- windows must be smoothed in channel space first and
+        # projected afterwards with the one basis active at the window's last bin.
+        sqrt_x, sqrt_y = np.sqrt(predictor_counts), np.sqrt(response_counts)
+
+        # `data_buffer.py::update_pca` smooths each 5-min block in isolation (gaussian_filter1d
+        # with mode='nearest' pads at the BLOCK's own edges) -- so each block's PCA-fit input is
+        # computed from that block's raw counts alone, not sliced out of a whole-session smooth
+        # (which would leak context across the block boundary from the neighbouring block).
+        block_starts = np.arange(0, n_bins, pca_buffer_win)
+        bases_x, bases_y = [], []
+        prev_basis_x = prev_basis_y = None
+        for block_start in block_starts:
+            block_stop = min(block_start + pca_buffer_win, n_bins)
+            block_filt_x = filt_spikes(predictor_counts[block_start:block_stop], gaussian_sigma)
+            block_filt_y = filt_spikes(response_counts[block_start:block_stop], gaussian_sigma)
+            if prev_basis_x is None:  # bootstrap: block 0 fits on and projects itself
+                prev_basis_x = PCA(n_pc).fit(block_filt_x).components_.T
+                prev_basis_y = PCA(n_pc).fit(block_filt_y).components_.T
+            bases_x.append(prev_basis_x)
+            bases_y.append(prev_basis_y)
+            prev_basis_x = PCA(n_pc).fit(block_filt_x).components_.T
+            prev_basis_y = PCA(n_pc).fit(block_filt_y).components_.T
+
+        # window ending at bin `t` uses whichever basis was active at time `t`
+        window_end_bins = np.arange(window_size - 1, n_bins)
+        basis_idx = np.searchsorted(block_starts, window_end_bins, side='right') - 1
+
+        for start in range(0, n_windows, chunk_win):
+            stop = min(start + chunk_win, n_windows)
+            win_x = dataTools.sliding_window_view(sqrt_x[start: stop + window_size - 1], window_size, 1)
+            win_y = dataTools.sliding_window_view(sqrt_y[start: stop + window_size - 1], window_size, 1)
+            win_x = np.einsum('ij,njk->nik', G, win_x)
+            win_y = np.einsum('ij,njk->nik', G, win_y)
+
+            for i in range(stop - start):
+                basis = basis_idx[start + i]
+                Zx = win_x[i] @ bases_x[basis]
+                Zy = win_y[i] @ bases_y[basis]
+                Zx = Zx - Zx.mean(axis=0, keepdims=True)
+                Zy = Zy - Zy.mean(axis=0, keepdims=True)
+                try:
+                    r2[start + i] = similarity.rrr(Zx, Zy, rank)
+                except Exception:
+                    r2[start + i] = np.nan
 
     t = np.arange(n_windows) + window_size - 1
     if bin_size is not None:
         t = t * bin_size
 
     return r2, t
+
+
+def count_rewards(r2, t, r2_th, min_bins=2, timeout_s=10.0):
+    """
+    Detect rewards from a simulated (or logged) R2 stream, replaying NODE3's reward rule:
+    `min_bins` consecutive bins with R2 < r2_th trigger a reward; a `timeout_s` refractory
+    period then follows during which no bin counts toward the next reward at all (i.e. the
+    consecutive-bin count does not run in the background during the timeout); once the
+    timeout elapses, `min_bins` fresh consecutive below-threshold bins are required again
+    before the next reward can fire.
+
+    INPUTS:
+    r2(np.array): R2 per bin. NaN bins break a run (treated as "not below threshold"), as if
+    the decoder produced no valid readout that bin.
+    t(np.array): time (s) of each r2 bin, same length as r2, strictly increasing.
+    r2_th(float): reward threshold -- a bin counts as "below" when r2 < r2_th.
+    min_bins(int): consecutive below-threshold bins required to trigger a reward.
+    timeout_s(float): refractory period after each reward, in seconds.
+
+    OUTPUT:
+    reward_times(np.array): time (s) of each detected reward, one entry per reward.
+    run_lengths(np.array): length (in bins) of every below-threshold run counted while not in
+    a timeout, whether or not it reached `min_bins` -- for diagnosing the criterion against
+    the run-length distribution actually seen in the data.
+    """
+    below = np.where(np.isnan(r2), False, r2 < r2_th)
+
+    reward_times = []
+    run_lengths = []
+    consec = 0
+    next_eligible_t = -np.inf
+    for i in range(len(r2)):
+        if t[i] < next_eligible_t:
+            if consec > 0:
+                run_lengths.append(consec)
+            consec = 0
+            continue
+        if not below[i]:
+            if consec > 0:
+                run_lengths.append(consec)
+            consec = 0
+            continue
+        consec += 1
+        if consec >= min_bins:
+            reward_times.append(t[i])
+            run_lengths.append(consec)
+            next_eligible_t = t[i] + timeout_s
+            consec = 0
+    if consec > 0:
+        run_lengths.append(consec)
+
+    return np.array(reward_times), np.array(run_lengths)
