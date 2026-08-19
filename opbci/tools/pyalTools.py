@@ -43,9 +43,6 @@ def _apply_profile_trim(df: pd.DataFrame) -> pd.DataFrame:
         )
 
     trimmed = df[keep].reset_index(drop=True)
-    warnings.warn(
-        f"Session '{session_name}': profile trim [{start_s}, {end_s}] s kept "
-    )
     return trimmed
 
 
