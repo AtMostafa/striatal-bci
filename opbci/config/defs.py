@@ -34,6 +34,21 @@ def cm_timeseries(trial) -> np.ndarray:
     return is_cm
 
 
+def reward_timeseries(trial) -> np.ndarray:
+    """Return a boolean time-series marking the reward-delivery bin(s) within a trial.
+    Returns
+    is_reward : np.ndarray, shape (trial_length,), dtype bool
+        ``True`` at the bin(s) in ``idx_reward`` (point event); all-``False`` if the trial
+        was not rewarded.
+    """
+    n_t = trial["trial_length"]
+    is_reward = np.zeros(n_t, dtype=bool)
+    if len(trial["idx_reward"]) == 0:
+        return is_reward
+    is_reward[trial["idx_reward"]] = True
+    return is_reward
+
+
 def trial_epoch(trial):
     " epoch function to return everything in a trial until cursor match"
     if trial["catch"] is True:
