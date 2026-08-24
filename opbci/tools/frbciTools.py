@@ -5,7 +5,7 @@ import pyaldata as pyal
 import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.decomposition import PCA
-from . import pyalTools, dataTools, logTools, latents
+from . import pyalTools, dataTools, logTools, latents, behavTools
 from .cacheTools import session_cache
 from ..config import defs
 
@@ -293,3 +293,220 @@ def frbci_manifold_contribution_score(session: dataTools.bci_session, n_iter=100
     score = np.mean(null_scores < bci_score)
 
     return score, bci_score, null_scores, bci_neurons, bci_area
+
+
+def early_window_forecast_features(session: dataTools.bci_session, window_min=15,
+                                   n_pca=30, n_iter_early=300) -> dict:
+    """Compact per-session feature set computed ONLY from the first ``window_min``
+    minutes of an FR-BCI session, paired with the two whole-session forecast targets:
+    reward rate (rewards/min) and prelick score (`behavTools.prelick_score`).
+
+    "First `window_min` minutes" = the first N trials (in chronological order) whose
+    cumulative trial duration is <= `window_min` minutes -- trial boundaries are
+    respected so behavioural (lick/reward/cursor-match) and neural features come from
+    exactly the same early-window trials.
+
+    Features (all from the early window only, or logged at/before session start):
+      - BCI-channel temporal dynamics: level, variability, drift (Hz/s).
+      - BCI-area manifold contribution: variance-weighted PCA loading and the
+        BCI-vs-rest loading ratio, plus manifold dimensionality (participation ratio),
+        from a PCA on the BCI area alone (`n_pca` components, default 30).
+      - Intrinsic correlation among BCI-channel units: mean absolute pairwise Pearson
+        correlation of their early-window firing rates.
+      - BCI-channel RMS vs the rest of the BCI area, from the once-per-session
+        `rms_thresholds` log (same construction as
+        `analysis/ce/session-quality-check.py:plot_rmse`).
+      - Firing-rate threshold: the pre-recording-derived initial value (`init_th`) and
+        how far the adaptive threshold moved from it within the early window.
+      - Non-BCI-area (the other recorded region) firing-rate level and variability, as
+        a cross-area engagement proxy.
+      - Behavioural/log features: trial count, reward rate, cursor-match rate, lick
+        rate, and an early "prelick proxy" (same excess-P(lick)-over-chance construction
+        as `behavTools.prelick_score`, but restricted to the early window and with a
+        cheaper permutation budget).
+
+    Returns a flat dict, or ``(None, str(e), session.session)`` on failure (session too
+    short, too few units, etc.) -- self-contained/loky-safe when called from a joblib
+    worker since the whole computation lives inside this cached, importable function.
+    """
+    try:
+        df = pyalTools.preprocess_general(session.pyal, remove_mua=True,
+                                          remove_low_firing_neurons=True)
+        bin_size = df['bin_size'].iloc[0]
+
+        session_dur_min = float(df['trial_length'].sum() * bin_size / 60)
+        if session_dur_min < window_min:
+            return (None, f'session shorter than {window_min} min '
+                          f'({session_dur_min:.1f} min recorded)', session.session)
+
+        window_bins = window_min * 60 / bin_size
+        cumulative_bins = df['trial_length'].cumsum()
+        early_df = df[(cumulative_bins <= window_bins).to_numpy()].reset_index(drop=True)
+        if len(early_df) < 5:
+            return (None, f'too few trials in first {window_min} min '
+                          f'({len(early_df)} trials)', session.session)
+        early_dur_min = float(early_df['trial_length'].sum() * bin_size / 60)
+
+        session, early_df, bci_chs, _ = get_bci_channels(session, early_df)
+        bci_area = get_bci_area(early_df, bci_chs)
+        other_area = 'cp' if bci_area == 'mop' else 'mop'
+
+        rates_early = np.concatenate(early_df[bci_area + '_rates'].to_numpy())  # (n_bins, n_units)
+        area_chs = early_df[bci_area + '_unit_guide'].iloc[0][:, 0]
+        is_bci = np.isin(area_chs, bci_chs)
+        if rates_early.shape[1] < 3 or is_bci.sum() == 0 or (~is_bci).sum() == 0:
+            return (None, 'too few units / no separable BCI vs non-BCI units', session.session)
+
+        # --- BCI-channel temporal dynamics ---
+        bci = rates_early[:, is_bci]
+        time_bins = np.arange(bci.shape[0])
+        time_bins_centered = time_bins - time_bins.mean()
+        slopes = ((time_bins_centered @ (bci - bci.mean(0)))
+                  / (time_bins_centered @ time_bins_centered))
+
+        bci_level = float(bci.mean())
+        bci_var = float(bci.std(axis=0).mean())
+        bci_drift = float((slopes / bin_size).mean())  # Hz/s
+
+        # --- intrinsic correlation among BCI-channel units ---
+        n_bci_units = int(bci.shape[1])
+        if n_bci_units >= 2:
+            bci_corr = np.corrcoef(bci, rowvar=False)
+            bci_intrinsic_corr = float(
+                np.abs(bci_corr[np.triu_indices(n_bci_units, k=1)]).mean()
+            )
+        else:
+            bci_intrinsic_corr = np.nan
+
+        # --- manifold: variance-weighted loading + participation ratio (BCI area alone) ---
+        n_pca_used = min(n_pca, rates_early.shape[1])
+        pca = PCA(n_components=n_pca_used, svd_solver='full').fit(rates_early)
+        explained_variance_ratio = pca.explained_variance_ratio_
+        eigenvalues = pca.explained_variance_
+        variance_weighted_loadings = (np.sqrt(explained_variance_ratio)[:, None]
+                                      * pca.components_)  # (n_components, n_units)
+        unit_contribution = np.sqrt((variance_weighted_loadings ** 2).sum(0))
+
+        bci_loading = float(unit_contribution[is_bci].mean())
+        loading_ratio = float(unit_contribution[is_bci].mean() / unit_contribution[~is_bci].mean())
+        eff_dim = float((eigenvalues.sum() ** 2) / (eigenvalues ** 2).sum())
+        n_units_area = int(rates_early.shape[1])
+
+        # --- per-channel RMS: BCI channels vs the rest of the BCI area ---
+        # `rms_thresholds` is logged once per session, so this is inherently an
+        # "at/before session start" quantity. Same construction as
+        # `analysis/ce/session-quality-check.py:plot_rmse`, including the `< 1000`
+        # filter for the float16 dead-channel sentinel (-65504). `chmap` values are
+        # used here as positional indices into the RMS array, matching that module --
+        # a different convention from the channel-*number* matching against
+        # `unit_guide[:, 0]` used elsewhere in this file. Taking a ratio of two
+        # same-area sets cancels a uniform offset between the two conventions.
+        try:
+            rms_data, _ = session.get_log_data('rms_thresholds')
+            rms_raw = np.abs(np.asarray(rms_data[0]).ravel()) / abs(float(session.config['RmsFactor']))
+
+            area_chs_all = np.asarray(session.chmap[bci_area], dtype=int)
+            bci_ch_idx = np.asarray(bci_chs, dtype=int)
+            bci_ch_idx = bci_ch_idx[bci_ch_idx < rms_raw.size]
+            notbci_ch_idx = np.setdiff1d(area_chs_all, bci_ch_idx)
+            notbci_ch_idx = notbci_ch_idx[notbci_ch_idx < rms_raw.size]
+
+            bci_rms_vals = rms_raw[bci_ch_idx]
+            bci_rms_vals = bci_rms_vals[bci_rms_vals < 1000]
+            notbci_rms_vals = rms_raw[notbci_ch_idx]
+            notbci_rms_vals = notbci_rms_vals[notbci_rms_vals < 1000]
+
+            bci_rms = float(bci_rms_vals.mean())
+            notbci_rms = float(np.median(notbci_rms_vals))
+            bci_rms_ratio = bci_rms / notbci_rms
+        except Exception:
+            bci_rms = notbci_rms = bci_rms_ratio = np.nan
+
+        # --- firing-rate threshold: pre-rec initial value + early-window adaptation ---
+        try:
+            th_values, th_times = get_fr_threshold(session)
+            window_end_s = float(early_df['idx_trial_end'].iloc[-1] * bin_size)
+            has_init = bool(th_times[0] == 0.)
+            init_th = float(th_values[0]) if has_init else np.nan
+
+            in_window = th_times <= window_end_s
+            th_early_last = float(th_values[in_window][-1]) if in_window.any() else init_th
+            th_early_change = th_early_last - init_th
+            n_th_updates = int(in_window.sum()) - (1 if has_init else 0)
+            durations = np.diff(np.append(th_times[in_window], window_end_s))
+            th_early_mean = (float(np.average(th_values[in_window], weights=durations))
+                             if in_window.any() else np.nan)
+        except Exception:
+            init_th = th_early_change = th_early_mean = np.nan
+            n_th_updates = 0
+
+        # --- cross-area engagement (other recorded region, early window) ---
+        other_field = other_area + '_rates'
+        if other_field in early_df.columns:
+            rates_other = np.concatenate(early_df[other_field].to_numpy())
+            other_level = float(rates_other.mean())
+            other_var = float(rates_other.std(axis=0).mean())
+        else:
+            other_level = np.nan
+            other_var = np.nan
+
+        # --- behavioural / log features, early window only ---
+        n_trials_early = int(len(early_df))
+        early_reward_count = int(early_df['reward'].sum())
+        early_reward_rate = early_reward_count / early_dur_min
+        early_cm_rate = float(early_df['idx_cursor_match'].map(len).gt(0).mean())
+        early_lick_rate = float(early_df['idx_lick'].map(len).sum() / early_dur_min)
+
+        try:
+            p_licks_early, _ = behavTools.p_lick_before_cm(early_df, min_time=1, max_time=0, win=0.5)
+            p_rand_early = behavTools.p_lick_rand_session(early_df, win=0.5, n_iter=n_iter_early,
+                                                           n_repeats=1)[0]
+            upper_bound_early = np.percentile(p_rand_early, 90)
+            early_prelick_proxy = float(
+                np.nansum(np.clip(p_licks_early - upper_bound_early, 0, None)) / upper_bound_early
+            )
+        except Exception:
+            early_prelick_proxy = np.nan
+
+        # --- whole-session targets ---
+        n_reward_total = int(df['reward'].sum())
+        reward_rate = n_reward_total / session_dur_min
+        prelick_score = behavTools.prelick_score(session)[0]
+
+        return dict(
+            session_name=session.session,
+            animal=session.animal,
+            bci_area=bci_area,
+            window_min=window_min,
+            n_reward_total=n_reward_total,
+            session_dur_min=session_dur_min,
+            reward_rate=reward_rate,
+            prelick_score=prelick_score,
+            n_trials_early=n_trials_early,
+            early_dur_min=early_dur_min,
+            bci_level=bci_level,
+            bci_var=bci_var,
+            bci_drift=bci_drift,
+            bci_intrinsic_corr=bci_intrinsic_corr,
+            n_bci_units=n_bci_units,
+            bci_loading=bci_loading,
+            loading_ratio=loading_ratio,
+            eff_dim=eff_dim,
+            n_pca_used=n_pca_used,
+            n_units_area=n_units_area,
+            bci_rms=bci_rms,
+            notbci_rms=notbci_rms,
+            bci_rms_ratio=bci_rms_ratio,
+            init_th=init_th,
+            th_early_change=th_early_change,
+            th_early_mean=th_early_mean,
+            n_th_updates=n_th_updates,
+            other_level=other_level,
+            other_var=other_var,
+            early_reward_rate=early_reward_rate,
+            early_cm_rate=early_cm_rate,
+            early_lick_rate=early_lick_rate,
+            early_prelick_proxy=early_prelick_proxy,
+        )
+    except Exception as e:
+        return (None, str(e), session.session)
