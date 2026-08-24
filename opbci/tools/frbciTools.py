@@ -317,7 +317,9 @@ def early_window_forecast_features(session: dataTools.bci_session, window_min=15
         `rms_thresholds` log (same construction as
         `analysis/ce/session-quality-check.py:plot_rmse`).
       - Firing-rate threshold: the pre-recording-derived initial value (`init_th`) and
-        how far the adaptive threshold moved from it within the early window.
+        the first 3 adaptive updates within the early window (`th_update_1..3`,
+        chronological, NaN-padded if fewer than 3 occurred), plus a `th_early_change`
+        summary (last in-window value minus `init_th`) for diagnostics.
       - Non-BCI-area (the other recorded region) firing-rate level and variability, as
         a cross-area engagement proxy.
       - Behavioural/log features: trial count, reward rate, cursor-match rate, lick
@@ -436,8 +438,19 @@ def early_window_forecast_features(session: dataTools.bci_session, window_min=15
             durations = np.diff(np.append(th_times[in_window], window_end_s))
             th_early_mean = (float(np.average(th_values[in_window], weights=durations))
                              if in_window.any() else np.nan)
+
+            # first 3 adaptive threshold updates within the early window (excludes the
+            # pre-recording `init_th`) -- the individual trajectory, finer-grained than
+            # the single `th_early_change` summary
+            adaptive_values = th_values[1:] if has_init else th_values
+            adaptive_times = th_times[1:] if has_init else th_times
+            early_updates = adaptive_values[adaptive_times <= window_end_s][:3].astype(float)
+            th_update_1, th_update_2, th_update_3 = (
+                list(early_updates) + [np.nan] * (3 - len(early_updates))
+            )
         except Exception:
             init_th = th_early_change = th_early_mean = np.nan
+            th_update_1 = th_update_2 = th_update_3 = np.nan
             n_th_updates = 0
 
         # --- cross-area engagement (other recorded region, early window) ---
@@ -501,6 +514,9 @@ def early_window_forecast_features(session: dataTools.bci_session, window_min=15
             th_early_change=th_early_change,
             th_early_mean=th_early_mean,
             n_th_updates=n_th_updates,
+            th_update_1=th_update_1,
+            th_update_2=th_update_2,
+            th_update_3=th_update_3,
             other_level=other_level,
             other_var=other_var,
             early_reward_rate=early_reward_rate,
