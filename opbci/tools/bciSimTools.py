@@ -394,3 +394,156 @@ def count_rewards(r2, t, r2_th, min_bins=2, timeout_s=10.0):
         run_lengths.append(consec)
 
     return np.array(reward_times), np.array(run_lengths)
+
+
+def rrr_decomposition(predictor_win, response_win, rank=2):
+    """
+    Decompose the online decoder's RRR-R2 into the two factors that generate it.
+
+    With alpha=0 the RRR fit is exactly the rank-`rank` truncation of the OLS fit,
+    `X @ w @ v.T = [P_X Y]_rank`, where `P_X = X @ pinv(X)`. Because the residual of that
+    truncation is orthogonal to the fit, the R2 the rig computes reduces in closed form to
+
+        r2 = (s_1^2 + ... + s_rank^2) / ||Y||^2,       s_i = singular values of P_X Y
+
+    which factorises as `r2 = containment * concentration`:
+
+    - `containment` = ||P_X Y||^2 / ||Y||^2, the fraction of the response captured by the
+      predictor's temporal subspace. This is the only term the predictor's identity enters.
+      At containment == 1 the predictor is irrelevant and the decoder is a pure response-side
+      spectrum readout.
+    - `concentration` = (s_1^2 + ... + s_rank^2) / ||P_X Y||^2, how concentrated the projected
+      response is in its leading `rank` dimensions.
+
+    Both inputs are demeaned here, matching NODE3_decoder.
+
+    INPUTS:
+    predictor_win(np.array): TxN predictor window (X), e.g. Str latent dynamics
+    response_win(np.array): TxM response window (Y), e.g. M1 latent dynamics
+    rank(int): Rank of the RRR bottleneck
+
+    OUTPUT:
+    r2(float): the decoder's R2, identical to similarity.rrr(predictor_win, response_win, rank)
+    containment(float): ||P_X Y||^2 / ||Y||^2, in [0, 1]
+    concentration(float): leading-`rank` energy fraction of P_X Y, in [0, 1]
+    response_frac(float): leading-`rank` energy fraction of Y itself -- the value r2 collapses
+    to in the containment == 1 limit, i.e. the predictor-free readout
+    """
+    predictor_win = predictor_win - np.mean(predictor_win, axis=0)
+    response_win = response_win - np.mean(response_win, axis=0)
+
+    response_energy = np.sum(response_win**2)
+    projected = predictor_win @ np.linalg.pinv(predictor_win) @ response_win
+    projected_energy = np.sum(projected**2)
+
+    projected_sv = np.linalg.svd(projected, compute_uv=False)
+    response_sv = np.linalg.svd(response_win, compute_uv=False)
+
+    r2 = np.sum(projected_sv[:rank] ** 2) / response_energy
+    containment = projected_energy / response_energy
+    concentration = np.sum(projected_sv[:rank] ** 2) / projected_energy
+    response_frac = np.sum(response_sv[:rank] ** 2) / response_energy
+
+    return r2, containment, concentration, response_frac
+
+
+def spectrum_measures(response_win, rank=2):
+    """
+    Dimensionality measures of a single window's covariance spectrum, for asking whether the
+    decoder's leading-`rank` energy fraction moves together with standard dimensionality
+    estimators.
+
+    The window is demeaned, so the squared singular values are the eigenvalues of the
+    within-window covariance up to a constant factor that cancels in every measure below.
+
+    INPUTS:
+    response_win(np.array): TxM window, e.g. M1 latent dynamics
+    rank(int): Number of leading dimensions for `rank_frac`
+
+    OUTPUT:
+    rank_frac(float): fraction of variance in the leading `rank` dimensions -- the quantity the
+    decoder reads out. Falls as activity spreads across dimensions.
+    participation_ratio(float): (sum l_i)^2 / sum l_i^2, in [1, M]
+    effective_rank(float): exp(entropy of the normalised spectrum), in [1, M]
+    """
+    response_win = response_win - np.mean(response_win, axis=0)
+    eigenvalues = np.linalg.svd(response_win, compute_uv=False) ** 2
+
+    total = eigenvalues.sum()
+    rank_frac = eigenvalues[:rank].sum() / total
+
+    participation_ratio = total**2 / np.sum(eigenvalues**2)
+
+    proportions = eigenvalues / total
+    proportions = proportions[proportions > 0]
+    effective_rank = np.exp(-np.sum(proportions * np.log(proportions)))
+
+    return rank_frac, participation_ratio, effective_rank
+
+
+def synth_latents(n_samples, n_units=150, rate=0.5, gaussian_sigma=1.5, pca_dims=10, rng=None):
+    """
+    Synthesise one area's latent dynamics through the online pipeline's own preprocessing:
+    Poisson spike counts -> sqrt -> Gaussian smoothing over time -> PCA projection.
+
+    Independent Poisson counts carry no cross-area or temporal structure of their own, so any
+    subspace overlap between two areas built this way comes from the shared smoothing kernel
+    and the window geometry, not from simulated coupling. That is what makes this the right
+    null for asking whether the decoder's R2 depends on its predictor at all.
+
+    INPUTS:
+    n_samples(int): number of time bins to generate
+    n_units(int): number of units before PCA
+    rate(float): Poisson rate per bin
+    gaussian_sigma(float): sigma for the Gaussian filter, in bins
+    pca_dims(int): number of principal components to keep
+    rng(np.random.Generator): generator to draw from; defaults to the seeded params.rng
+
+    OUTPUT:
+    latents(np.array): (n_samples, pca_dims) latent dynamics
+    """
+    if rng is None:
+        from .. import params
+
+        rng = params.rng
+
+    spikes = rng.poisson(rate, size=(n_samples, n_units)).astype(float)
+    smoothed = filt_spikes(spikes, gaussian_sigma=gaussian_sigma)
+
+    return PCA(n_components=pca_dims).fit_transform(smoothed)
+
+
+def synth_spectrum_latents(n_samples, eigenvalues, gaussian_sigma=1.5, rng=None):
+    """
+    Synthesise latent dynamics with a prescribed covariance spectrum, for driving the decoder
+    with a controlled amount of leading-dimension concentration.
+
+    White noise is smoothed over time (so windows sit in the same low-frequency regime the real
+    pipeline produces), whitened across dimensions, then scaled to the requested spectrum.
+
+    INPUTS:
+    n_samples(int): number of time bins to generate
+    eigenvalues(np.array): length-M target variance per latent dimension, any positive scale
+    gaussian_sigma(float): sigma for the Gaussian filter, in bins
+    rng(np.random.Generator): generator to draw from; defaults to the seeded params.rng
+
+    OUTPUT:
+    latents(np.array): (n_samples, M) latent dynamics whose covariance spectrum is `eigenvalues`
+    """
+    if rng is None:
+        from .. import params
+
+        rng = params.rng
+
+    eigenvalues = np.asarray(eigenvalues, dtype=float)
+    noise = rng.standard_normal((n_samples, len(eigenvalues)))
+    smoothed = gaussian_filter1d(noise, sigma=gaussian_sigma, axis=0, mode='nearest')
+    smoothed = smoothed - smoothed.mean(axis=0)
+
+    # whiten across dimensions so the imposed spectrum is not contaminated by the sample
+    # covariance of the smoothed noise, then scale to the requested eigenvalues
+    covariance = np.cov(smoothed, rowvar=False)
+    eigval, eigvec = np.linalg.eigh(covariance)
+    whitener = eigvec @ np.diag(1 / np.sqrt(np.maximum(eigval, 1e-12))) @ eigvec.T
+
+    return smoothed @ whitener * np.sqrt(eigenvalues)
