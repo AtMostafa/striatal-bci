@@ -1,5 +1,4 @@
 
-import pickle
 from pathlib import Path
 import datetime
 import warnings
@@ -12,6 +11,7 @@ from typing import Callable
 import bnd
 
 from . import logTools, fileTools, read_npx
+from .cacheTools import session_cache
 from .. import params
 from ..config import defs
 
@@ -76,7 +76,7 @@ class bci_session:
     def pyal(self) -> pd.DataFrame:
         "pyaldata object of the session"
         if self._pyal is None:
-            self._pyal = load_pyal_data(self.session_path)
+            self._pyal = load_pyaldata(self)
         return self._pyal
     
     @property
@@ -112,7 +112,7 @@ class bci_session:
     
     def load_pyal(self):
         "load the pyaldata object from the session and add the `self._pyal` to the object"
-        self._pyal = load_pyal_data(self.session_path)
+        self._pyal = load_pyaldata(self)
         return self._pyal
     
     def load_bin_size(self):
@@ -247,47 +247,31 @@ class bci_session:
 
         return _log_offset_s
 
-def load_pyal_data(session_path: Path | str) -> pd.DataFrame:
+@session_cache
+def load_pyaldata(session: bci_session) -> pd.DataFrame:
     """
-    Loads pyal_data files. If it's a *.mat file, it is loaded, gets pickled and returned.
-    If the pickle already exists, the pickle gets loaded instead of the *.mat file.
-    
+    Loads a session's raw pyaldata from its *pyaldata*.mat file(s) and converts to
+    a DataFrame. Disk-cached via `session_cache` after the first conversion.
+
     Parameters
     ----------
-    `session_path`: path to session containing either *.mat file(s) or a *.p file.
-    
+    `session`: a `bci_session` whose `session_path` contains *pyaldata*.mat file(s).
+
     Returns
     -------
     `out`: a pyaldata pd.DataFrame
     """
-    def load_pickle(pickle_path):
-        with pickle_path.open('rb') as f:
-            out = pickle.load(f)
-            assert isinstance(out, pd.DataFrame), f'wrong data in pickle {pickle_path}'
-        return out
+    session_path = Path(session.session_path)
 
-    if isinstance(session_path, str):
-        session_path = Path(session_path)
-    
     assert session_path.is_dir(), f'path is not to a directory: {session_path}'
-    p_list = list(session_path.glob("*pyaldata*.p"))
-    mat_list = sorted(list(session_path.glob("*pyaldata*.mat")))
-    if p_list:
-        return load_pickle(p_list[0])  # there is only one pickle file
-    elif mat_list:
-        pickle_path = mat_list[0].with_suffix('.p')
-        if pickle_path.exists():
-            return load_pickle(pickle_path)
-        else:
-            df = []
-            for file in mat_list:
-                df.append(pyal.mat2dataframe(file, shift_idx_fields=False))
-            df = pd.concat(df, ignore_index=True)
-            with open(pickle_path, 'wb') as f:
-                pickle.dump(df, f)
-            return df
-    else:
+    mat_list = sorted(session_path.glob("*pyaldata*.mat"))
+    if not mat_list:
         raise NameError(f'wrong file suffix: {session_path}')
+
+    return pd.concat(
+        [pyal.mat2dataframe(file, shift_idx_fields=False) for file in mat_list],
+        ignore_index=True,
+    )
 
 def get_data_array(data_list: list[pd.DataFrame], epoch: Callable =None , area: str ='M1', model: Callable =None, n_components:int = 10) -> np.ndarray:
     """
