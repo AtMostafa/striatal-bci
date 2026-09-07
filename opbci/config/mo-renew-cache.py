@@ -26,6 +26,9 @@ print(f"number of sessions: {len(session_list)}")
 for session_name in tqdm(session_list):
     try:
         session = dataTools.bci_session(session_name)
+        for pickle_file in session.session_path.glob("*.p"):
+            pickle_file.unlink()
+        dataTools.load_pyaldata(session, force_recompute=True)
         frbciTools.frbci_preprocess(session, force_recompute=True)
         behavTools.prelick_score(session, force_recompute=True)
         frbciTools.fr_ramping_score(session, force_recompute=True)
