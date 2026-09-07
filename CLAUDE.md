@@ -6,6 +6,39 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Neuroscience research codebase analysing **decorrelation in brain-computer interfaces (BCI)**. Records simultaneous neural activity from **motor cortex (MOp/M1)** and **striatum (CP)** during a closed-loop BCI task, then studies cross-area dynamics via PCA, CCA, RRR, and decoding.
 
+## RDS is off-limits (read this first)
+
+`params.rds` (`/rds` on Linux, `X:\live` on Windows) is the lab's **shared network storage** and
+holds the only copy of the raw recordings and the master profile workbook. It is not a working
+directory and it has no undo.
+
+**Never run code, commands, scripts or checks that touch RDS.** Concretely, do not:
+
+- write, move, rename or delete anything under `/rds` (or `X:\live`) — under any circumstance;
+- run `bnd up` / `bnd dl`, or `opbci/config/mo-refresh-pyaldata.py`, which upload to and
+  re-download from RDS. Those are the user's to run, never Claude's — not even with `--dry-run`;
+- list, stat, glob, `du`, `find` or otherwise crawl `/rds` to "check what's there";
+- point any analysis, notebook or `session_cache` output at an RDS path.
+
+Everything Claude needs is local: session data lives under `params.root` (`/data`), figures under
+`params.figPath`. Work from those. If a task appears to require RDS, stop and say so instead of
+touching it — the user runs those steps.
+
+Two library paths reach RDS on their own, so watch for them:
+
+- `profileTools.profile()`, `get_session_row()` and `get_trim()` re-copy the master
+  `opbci-profile.xlsx` from RDS on every construction. This is a read-only mirror and is the one
+  tolerated exception, since the whole session-filtering layer depends on it — but keep the calls
+  to a minimum (build profile-derived metadata once, pass scalars around; see "Notebook patterns").
+  To stay fully off RDS, pass a non-existent `rds_path` (`profile(rds_path='/no-rds')`): the
+  download silently no-ops and the local `opbci/config/opbci-profile.xlsx` is used as-is.
+- `driver.py check` prints `params.rds.exists()`, a bare mount check. Harmless, but it is the only
+  RDS access in the skill — nothing else in `/run-decorrelation-bci` reads it.
+
+**Never edit the profile workbook on RDS.** Local edits to `opbci/config/opbci-profile.xlsx` are
+also pointless — the next `profile()` overwrites them from the master. Profile edits (including
+`start_s` / `end_s` trims) are made by the user in the master workbook.
+
 ## Development setup
 
 Uses `uv` (recommended) on Python ≥ 3.13:
@@ -68,7 +101,8 @@ bci_session(name)                  # lazy-loads .pyal, .df (logs), .chmap, .conf
 - Session names: `M079_2025_09_30_11_30` → `{animal}_{YYYY}_{MM}_{DD}_{HH}_{MM}`.
 - Data root: `/data` (Linux) or `C:\data` (Windows) — exposed as `params.root`.
 - Raw path: `params.root / 'raw' / animal / session_name`.
-- `opbci/config/opbci-profile.xlsx` is git-ignored and auto-fetched from RDS by `profileTools.profile()`.
+- `opbci/config/opbci-profile.xlsx` is git-ignored and auto-fetched (read-only) from RDS by
+  `profileTools.profile()`. Never write to either copy — see "RDS is off-limits" above.
 - Pyaldata `.mat` files are auto-pickled to `.p` on first load.
 
 ## Session types — pick the right ones (read before any multi-session analysis)
@@ -290,7 +324,7 @@ For **non-rewarded trials** (`reward == False`): `idx_cursor_match` may be prese
 - Iterate sessions via `profile.get_filt_sessions(task='str-fr-bci', ...)` — **filter on `task`**, not on `animal` or `has_feedback`, or you will mix session types and crash `frbci_preprocess`. See "Session types" above.
 - For multi-session analyses, default to `joblib.Parallel(n_jobs=-1, verbose=5)` + `delayed(worker_fn)`. The worker function must be self-contained (import all modules internally — loky spawns fresh processes that don't inherit notebook state) and return error tuples like `(None, str(e), session_name)` to skip bad sessions gracefully. A sequential `try/except` + `tqdm.write()` loop is fine for quick/debug runs.
 - **Constructing `profileTools.profile()` inside a joblib worker is safe, but wasteful.** It used to corrupt the shared local `opbci-profile.xlsx` — the constructor overwrote it in place from RDS, so parallel workers raced and failed with spurious `Excel file format cannot be determined` / `File is not a zip file` / `Truncated file header` errors. `download_profile_from_rds` now copies to a temp file and swaps it in with `os.replace`, so readers only ever see a complete workbook (verified: 300/300 concurrent reads succeed, versus 40/300 with the old in-place copy). Preprocessing itself now reads the profile from workers, so the old prohibition could not hold anyway. What remains is a **performance** point: each construction re-parses the workbook, and re-copies it whenever the RDS master has changed. Still build profile-derived metadata (e.g. `task`, `r_hemi`) **once in the main process** and pass the scalars in, but a lookup in a worker is no longer a correctness bug.
-- Reading a session's metadata without a profile object: `profileTools.get_session_row(name)` (whole row, `None` if unavailable) and `profileTools.get_trim(name)` (the `start_s`/`end_s` pair). Both refresh from RDS on every call, so an edit to the master is picked up immediately; the copy itself is skipped when the master is unchanged, which keeps them at ~0.05 s instead of ~4 s.
+- Reading a session's metadata without a profile object: `profileTools.get_session_row(name)` (whole row, `None` if unavailable) and `profileTools.get_trim(name)` (the `start_s`/`end_s` pair). Both refresh (read-only) from RDS on every call, so an edit to the master is picked up immediately; the copy itself is skipped when the master is unchanged, which keeps them at ~0.05 s instead of ~4 s. That copy is the only RDS access Claude may make — see "RDS is off-limits" above.
 - **Lower `n_jobs` when workers load large session data.** Pyaldata `.mat`/`.p` files are multi-GB and logs are read via HDF5 (`pd.read_hdf`) over the `/rds`-backed mount; running `n_jobs=-1` (e.g. 32 workers) causes I/O contention (intermittent `Truncated file header` from partial HDF5 reads) and OOM. Use `n_jobs≈5–6` for the data-loading pass. Spurious load failures are nondeterministic (the failing set changes run-to-run) — that's the tell they're concurrency artifacts, not corrupt data.
 
 ### Canonical multi-session notebook structure
