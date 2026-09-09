@@ -64,6 +64,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame, apply_trim: bool = True) -> pd.Da
         'bin_size'
     )
     SPIKE_COLS_SUFFIX = '_spikes'
+    POSE_COLS_PREFIX = 'camera'
 
     cols = df.columns
 
@@ -120,7 +121,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame, apply_trim: bool = True) -> pd.Da
                     row_dict['idx_trial_end'] = chunk.at[chunk.index[-1], 'idx_trial_end']
                 elif col == 'idx_trial_end':
                     pass  # already set above
-                elif col.endswith(SPIKE_COLS_SUFFIX):
+                elif col.endswith(SPIKE_COLS_SUFFIX) or col.startswith(POSE_COLS_PREFIX):
                     row_dict[col] = np.concatenate(chunk[col].values, axis=0)
                 elif col in new_idx_cols:
                     idx = chunk.index[chunk['trial_name'] == col.removeprefix('idx_')]
