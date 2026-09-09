@@ -304,6 +304,12 @@ For **non-rewarded trials** (`reward == False`): `idx_cursor_match` may be prese
 - `LogisticRegression(l1_ratio=...)` — `l1_ratio` only applies with `penalty='elasticnet'`; it is silently ignored with the default `penalty='l2'`. Omit it unless using elasticnet.
 - CM vs non-CM classification: include all **non-catch** trials (not only rewarded). Non-rewarded trials supply additional negative examples; filtering to `reward == False` only would yield zero positives.
 - Do not use `idx_reward` or `trial_length` as the CM upper bound — `idx_reward` defines the exclusive end; bins after it are reward/ITI, not CM.
+- **Never infer a session's reward count from the profile's `n_rewards` column.** Always count from
+  the dataframe instead: `int(df['reward'].sum())` after `preprocess_general`/`frbci_preprocess`
+  (or `df['idx_cursor_match'].map(len).gt(0).sum()` for cursor-match count). The profile column can
+  go stale relative to the actual trimmed/preprocessed session; the dataframe is the source of
+  truth. This also means the reward count is only known after loading and preprocessing the
+  session — don't use it as a cheap pre-filter before loading.
 
 ## Plotting conventions
 
