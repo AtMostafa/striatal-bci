@@ -3,7 +3,133 @@
 import numpy as np
 from sklearn.decomposition import PCA
 from scipy.ndimage import gaussian_filter1d
+from scipy import signal
 from . import dataTools, similarity
+
+
+def design_bandpass_filter(sample_rate, low_cutoff, high_cutoff, order):
+    """
+    Butterworth band-pass filter coefficients matching the online BCI's spike-detection
+    pre-processing (session.config's FilterLowCutoff / FilterHighCutoff / FilterOrder).
+
+    INPUTS:
+    sample_rate(float): raw ephys sampling rate in Hz (meta['imSampRate'])
+    low_cutoff(float): low cutoff frequency in Hz
+    high_cutoff(float): high cutoff frequency in Hz
+    order(int): filter order
+
+    OUTPUT:
+    filter_coeffs(tuple of np.array): (numerator, denominator) coefficients for scipy.signal.lfilter
+    """
+    nyquist = 0.5 * sample_rate
+    return signal.butter(order, [low_cutoff / nyquist, high_cutoff / nyquist], btype='band', analog=False)
+
+
+def car_bandpass_filter(raw_data, filter_coeffs):
+    """
+    Common-average-reference raw ephys data then band-pass filter it, matching the online
+    BCI's pre-processing ahead of threshold-crossing spike detection.
+
+    INPUTS:
+    raw_data(np.array): TxN raw voltage traces (T samples, N channels)
+    filter_coeffs(tuple of np.array): (numerator, denominator) coefficients from design_bandpass_filter
+
+    OUTPUT:
+    filtered_data(np.array): TxN common-average-referenced, band-pass filtered data
+    """
+    numer_coeffs, denom_coeffs = filter_coeffs
+    car_data = raw_data - np.mean(raw_data, axis=1, keepdims=True)
+    return np.apply_along_axis(lambda trace: signal.lfilter(numer_coeffs, denom_coeffs, trace), axis=0, arr=car_data)
+
+
+def spike_count_from_raw(raw_data, bin_edges, rms_thresholds, filter_coeffs, spike_distance):
+    """
+    Replicate the online BCI's threshold-crossing spike detection on raw ephys data, to
+    validate the logged spike counts against the raw recording.
+
+    INPUTS:
+    raw_data(np.array): TxN raw voltage traces (T samples, N channels + 1 sync channel,
+        the last column is dropped)
+    bin_edges(np.array): monotonically increasing sample indices into raw_data delimiting
+        each spike-count bin; the returned spike_count has len(bin_edges)-1 rows
+    rms_thresholds(np.array): Nx1 RMS threshold per channel (negative-going crossings)
+    filter_coeffs(tuple of np.array): (numerator, denominator) coefficients from design_bandpass_filter
+    spike_distance(int): refractory period in samples; a crossing closer than this to the
+        previous one on the same channel is dropped
+
+    OUTPUT:
+    spike_count(np.array): (len(bin_edges)-1) x N spike counts, one row per bin
+    """
+    n_channels = rms_thresholds.shape[0]
+    spike_count = []
+    for start_idx, end_idx in zip(bin_edges[:-1], bin_edges[1:]):
+        start_idx = max(0, start_idx)
+        end_idx = min(raw_data.shape[0], end_idx)
+        filtered_data = car_bandpass_filter(raw_data[start_idx:end_idx, :-1], filter_coeffs)
+
+        crossings = np.diff((filtered_data.T < rms_thresholds).astype(int)) > 0
+        crossings_flat = crossings.reshape(-1)
+        crossing_samples = np.where(crossings_flat)[0]
+        too_close = np.where(np.diff(crossing_samples) < spike_distance)[0] + 1
+        crossings_flat[crossing_samples[too_close]] = 0
+        crossings = crossings_flat.reshape(n_channels, -1)
+
+        spike_count.append(np.sum(crossings, axis=1))
+
+    return np.array(spike_count)
+
+
+def compute_rms_thresholds(raw_data, sample_rate, bin_size_ms, rms_factor, filter_coeffs, bad_channel_z=2.5):
+    """
+    Recompute the online BCI's per-channel RMS spike-detection thresholds from the
+    pre-recording, matching process_apdata.py exactly: accumulate the sum of squares of the
+    CAR'd, band-pass-filtered signal bin by bin (non-overlapping bins of `bin_size_ms`, the
+    same fixed window the online detector fits its threshold on) over the whole recording,
+    dropping a trailing partial bin, then take the RMS over all accumulated samples at once
+    -- not bin-by-bin RMS averaged afterwards.
+
+    A channel whose RMS exceeds `median(rms) + bad_channel_z * std(rms)` is flagged bad
+    (`remove_high_rms_channels`) and has its threshold clamped to `np.finfo(np.float16).min`
+    -- the sentinel already seen in the logged `rms_thresholds` for channels excluded from
+    spike detection, since this same clamped array is what both the online per-session spike
+    counter and the pre-recording PCA/RRR calibration read.
+
+    INPUTS:
+    raw_data(np.array): TxN raw voltage traces (T samples, N channels + 1 sync channel,
+        the last column is dropped), from the pre-recording (session.raw_paths['bin'][0])
+    sample_rate(float): raw ephys sampling rate in Hz (meta['imSampRate'])
+    bin_size_ms(float): RMS-accumulation bin size in ms (session.config['BinSize'])
+    rms_factor(float): signed multiplier converting RMS to a threshold (session.config['RmsFactor'])
+    filter_coeffs(tuple of np.array): (numerator, denominator) coefficients from design_bandpass_filter
+    bad_channel_z(float): number of standard deviations above the median RMS beyond which a
+        channel is flagged bad
+
+    OUTPUT:
+    rms(np.array): (N,) per-channel RMS of the CAR'd, filtered pre-recording (bad channels
+        included, unclamped)
+    rms_thresholds(np.array): (N, 1) per-channel threshold, rms * rms_factor; bad channels are
+        `np.finfo(np.float16).min`
+    bad_channels(np.array of bool): (N,) True where the channel was flagged bad
+    """
+    samples_per_bin = int(bin_size_ms * sample_rate / 1000)
+    n_bins = raw_data.shape[0] // samples_per_bin
+    n_channels = raw_data.shape[1] - 1
+
+    sum_squares = np.zeros(n_channels)
+    for bin_idx in range(n_bins):
+        start_idx = bin_idx * samples_per_bin
+        end_idx = start_idx + samples_per_bin
+        filtered_data = car_bandpass_filter(raw_data[start_idx:end_idx, :-1], filter_coeffs)
+        sum_squares += np.sum(filtered_data ** 2, axis=0)
+
+    rms = np.sqrt(sum_squares / (n_bins * samples_per_bin))
+
+    bad_channels = rms > (np.median(rms) + bad_channel_z * np.std(rms))
+    rms_thresholds = rms * rms_factor
+    rms_thresholds[bad_channels] = np.finfo(np.float16).min
+    rms_thresholds = rms_thresholds.reshape(-1, 1)
+
+    return rms, rms_thresholds, bad_channels
 
 
 def filt_spikes(spikes, gaussian_sigma=1.5):
