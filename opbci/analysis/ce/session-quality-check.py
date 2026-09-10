@@ -17,7 +17,7 @@ Example
 Panels produced (all on one page):
     Row 1: Overall firing-rate histogram | Good-neuron counts | Good+MUA
            unit counts | Per-channel RMS histogram
-    Row 2: Licking trace / Reward trace over the whole session
+    Row 2: Licking trace / Cursor match trace / Reward trace over the whole session
     Row 3: Lick raster aligned to reward, cursor match, catch reward,
            catch cursor match
 """
@@ -258,17 +258,20 @@ def _load_licking_data(session_name):
     }
 
 
-def plot_licking_overall(ax_lick, ax_reward, session_name, lick_data):
+def plot_licking_overall(ax_lick, ax_cursor_match, ax_reward, session_name, lick_data):
     time = lick_data["time"]
     lick = lick_data["lick"]
+    cursor_match = lick_data["cursor_match"]
     reward = lick_data["reward"]
 
     ax_lick.plot(time, lick, label="Lick")
+    ax_cursor_match.plot(time, cursor_match, label="Cursor match")
     ax_reward.plot(time, reward, label="Reward")
     ax_lick.set_ylabel("Lick")
+    ax_cursor_match.set_ylabel("Cursor match")
     ax_reward.set_xlabel("Time (s)")
     ax_reward.set_ylabel("Reward")
-    
+
     session = dataTools.bci_session(session_name)
     try:
         ch_list, ch_list_t = session.get_log_data("BCI_ch_list")
@@ -277,22 +280,27 @@ def plot_licking_overall(ax_lick, ax_reward, session_name, lick_data):
             bci_ch_change_t = np.asarray(ch_list_t)[bci_ch_change]
             for t in bci_ch_change_t:
                 ax_lick.axvline(t, color="black", linestyle="--", linewidth=3, alpha=0.7, label='BCI channel change')
+                ax_cursor_match.axvline(t, color="black", linestyle="--", linewidth=3, alpha=0.7, label='BCI channel change')
                 ax_reward.axvline(t, color="black", linestyle="--", linewidth=3, alpha=0.7, label='BCI channel change')
     except Exception as e:
         print(f"No BCI channel list found for session {session_name}, skipping BCI channel-change markers: {e}")
-    
+
     ax_lick.set_xlim([0, time[-1]])
+    ax_cursor_match.set_xlim([0, time[-1]])
     ax_reward.set_xlim([0, time[-1]])
 
     # Remove y-axis ticks/labels
     ax_lick.set_yticks([])
+    ax_cursor_match.set_yticks([])
     ax_reward.set_yticks([])
     ax_lick.set_xticks([])
-    
+    ax_cursor_match.set_xticks([])
+
     ax_lick.legend(fontsize=7)
+    ax_cursor_match.legend(fontsize=7)
     ax_reward.legend(fontsize=7)
 
-    ax_lick.set_title(f"Licking & reward over session (n_rewards: {np.sum(reward)})")
+    ax_lick.set_title(f"Licking, cursor match & reward over session (n_rewards: {np.sum(reward)})")
 
 
 def _lick_raster_around_event(ax, session_name, lick_data, event_key, event_label,
@@ -411,16 +419,17 @@ def build_report(session_name, output_path):
     print("Plotting RMS histogram...")
     plot_rmse(ax_rms, session_name)
 
-    # --- Row 2: licking / reward trace over the whole session ------------ #
-    row2 = outer[1].subgridspec(2, 1, hspace=0.1)
+    # --- Row 2: licking / cursor match / reward trace over the whole session #
+    row2 = outer[1].subgridspec(3, 1, hspace=0.1)
     ax_lick = fig.add_subplot(row2[0, 0])
-    ax_reward = fig.add_subplot(row2[1, 0])
+    ax_cursor_match = fig.add_subplot(row2[1, 0])
+    ax_reward = fig.add_subplot(row2[2, 0])
 
     print("Loading licking data...")
     lick_data = _load_licking_data(session_name)
 
-    print("Plotting overall licking/reward trace...")
-    plot_licking_overall(ax_lick, ax_reward, session_name, lick_data)
+    print("Plotting overall licking/cursor match/reward trace...")
+    plot_licking_overall(ax_lick, ax_cursor_match, ax_reward, session_name, lick_data)
 
     # --- Row 3: lick rasters around each event type ----------------------- #
     row3 = outer[2].subgridspec(1, 4, wspace=0.35)
