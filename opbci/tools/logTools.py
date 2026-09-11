@@ -5,10 +5,20 @@ from .. import params
 
 import warnings
 import ast
+import re
 from pathlib import Path
 
 import pandas as pd
 import numpy as np
+
+
+def var_pattern(var: str) -> str:
+    """
+    Regex matching `var` only where it is a whole variable name in a log message.
+    The lookbehind is what stops a query for `rho` from also hitting `pre_rec_rho`;
+    the trailing `=` or `:` supplied by the caller anchors the other end.
+    """
+    return rf'(?<!\w){re.escape(var)}'
 
 
 def load_bci_log_file(log_path: str | Path) -> pd.DataFrame:
@@ -220,9 +230,10 @@ def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> tup
     assert 'message' in df.columns and 'timestamp' in df.columns, \
         "DataFrame must have 'message' and 'timestamp' columns"
 
-    df2 = df[df['message'].str.contains(var)].reset_index(drop=True)
+    var_ = var_pattern(var)
+    df2 = df[df['message'].str.contains(var_ + '=')].reset_index(drop=True)
 
-    var_series = df2['message'].str.extract(rf'{var}=(\[\[.*?\]\])')[0]
+    var_series = df2['message'].str.extract(var_ + r'=(\[\[.*?\]\])')[0]
     filtered_var_series = var_series[var_series.apply(lambda x: isinstance(x, str) or not pd.isna(x))]
     var_data = [np.array(ast.literal_eval(row)) for row in filtered_var_series]
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
@@ -248,9 +259,10 @@ def load_1d_array_from_log_df(df: pd.DataFrame, var: str = 'spike_count') -> tup
     assert 'message' in df.columns and 'timestamp' in df.columns, \
         "DataFrame must have 'message' and 'timestamp' columns"
 
-    df2 = df[df['message'].str.contains(f'{var}=')].reset_index(drop=True)
+    var_ = var_pattern(var)
+    df2 = df[df['message'].str.contains(var_ + '=')].reset_index(drop=True)
 
-    var_series = df2['message'].str.extract(rf'{var}=(\[.*?\])')[0]
+    var_series = df2['message'].str.extract(var_ + r'=(\[.*?\])')[0]
     try:
         var_data = [np.array(ast.literal_eval(row)) for row in var_series]
     except SyntaxError:
@@ -281,13 +293,14 @@ def load_single_value_from_log_df(df: pd.DataFrame, var: str = 'cursor value') -
     assert 'message' in df.columns and 'timestamp' in df.columns, \
         "DataFrame must have 'message' and 'timestamp' columns"
 
-    df2 = df[df['message'].str.contains(f'{var}[=]')].reset_index(drop=True)
+    var_ = var_pattern(var)
+    df2 = df[df['message'].str.contains(var_ + '=')].reset_index(drop=True)
     # If no sign of "=" in the line, look for ":"
     if df2.empty:
-        df2 = df[df['message'].str.contains(f'{var}[:]')].reset_index(drop=True)
-        var_series = df2['message'].str.extract(rf'{var}:(\S+)')[0]
+        df2 = df[df['message'].str.contains(var_ + ':')].reset_index(drop=True)
+        var_series = df2['message'].str.extract(var_ + r':(\S+)')[0]
     else:
-        var_series = df2['message'].str.extract(rf'{var}=(\S+)')[0]
+        var_series = df2['message'].str.extract(var_ + r'=(\S+)')[0]
 
     var_data = var_series.values.astype(float).tolist()
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
