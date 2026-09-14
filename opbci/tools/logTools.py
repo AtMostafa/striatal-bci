@@ -235,7 +235,14 @@ def load_2d_array_from_log_df(df: pd.DataFrame, var: str = 'data_buffer') -> tup
 
     var_series = df2['message'].str.extract(var_ + r'=(\[\[.*?\]\])')[0]
     filtered_var_series = var_series[var_series.apply(lambda x: isinstance(x, str) or not pd.isna(x))]
-    var_data = [np.array(ast.literal_eval(row)) for row in filtered_var_series]
+    try:
+        var_data = [np.array(ast.literal_eval(row)) for row in filtered_var_series]
+    except (SyntaxError, ValueError):
+        # `nan` and `inf` are not Python literals;
+        literal_series = [re.sub(r'(?<![\w.])(nan|inf)(?![\w.])',
+                                 lambda match: 'None' if match[1] == 'nan' else '1e999', row)
+                          for row in filtered_var_series]
+        var_data = [np.array(ast.literal_eval(row), dtype=float) for row in literal_series]
     var_timestamp = df2['timestamp'].values.astype(float).tolist()
     
     assert len(var_data) > 0, f"Variable '{var}' not found in the log file"
