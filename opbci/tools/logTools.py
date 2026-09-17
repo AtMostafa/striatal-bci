@@ -270,6 +270,8 @@ def load_1d_array_from_log_df(df: pd.DataFrame, var: str = 'spike_count') -> tup
     df2 = df[df['message'].str.contains(var_ + '=')].reset_index(drop=True)
 
     var_series = df2['message'].str.extract(var_ + r'=(\[.*?\])')[0]
+    keep = var_series.notna()
+    var_series, df2 = var_series[keep], df2[keep]
     try:
         var_data = [np.array(ast.literal_eval(row)) for row in var_series]
     except (SyntaxError, ValueError):
