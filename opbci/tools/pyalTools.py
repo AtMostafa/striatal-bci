@@ -192,7 +192,7 @@ def convert_pyal_to_trial_df(df: pd.DataFrame, apply_trim: bool = True) -> pd.Da
     return df2
 
 
-def preprocess_general(df, min_len_trial=2, remove_mua=False, remove_low_firing_neurons=True, get_firing_rates=True, apply_trim=True):
+def preprocess_general(df, min_len_trial=2, remove_mua=True, remove_low_firing_neurons=True, get_firing_rates=True, apply_trim=True):
     """
     This function is the general preprocessing
 
