@@ -32,5 +32,6 @@ for session_name in tqdm(session_list):
         frbciTools.frbci_preprocess(session, force_recompute=True)
         behavTools.prelick_score(session, force_recompute=True)
         frbciTools.fr_ramping_score(session, force_recompute=True)
+        frbciTools.frbci_manifold_contribution_score(session, force_recompute=True)
     except Exception as e:
         print(f"error session {session.session}:", e)
