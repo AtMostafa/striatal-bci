@@ -137,3 +137,4 @@ data/
 
 # opbci/config/opbci-profile.xlsx
 .claude/**/out/
+opbci/config/opbci-profile.xlsx
