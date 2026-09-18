@@ -153,6 +153,10 @@ def session_cache(_func=None, *, cache_name=None, session_arg=0, verbose=False):
             try:
                 with cache_file.open("wb") as f:
                     pickle.dump(payload, f)
+                try:
+                    cache_file.chmod(0o664)  # group-writable: shared /data, multiple users
+                except OSError:
+                    pass  # not the file's owner (e.g. overwriting another user's cache); skip
                 if verbose:
                     print(f"[session_cache] wrote: {func.__name__} -> {cache_file}")
             except Exception as e:  # noqa: BLE001 - caching is best-effort
