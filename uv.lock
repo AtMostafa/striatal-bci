@@ -1997,8 +1997,8 @@ wheels = [
 
 [[package]]
 name = "pyaldata"
-version = "0.2.4"
-source = { git = "https://github.com/AtMostafa/pyaldata.git#e3fb0389cafa6d3e0c729ca5b3f4d68073e8f917" }
+version = "0.2.5"
+source = { git = "https://github.com/AtMostafa/pyaldata.git#c06f9dab86b22b8ef38f09254454116bbff5ec93" }
 dependencies = [
     { name = "mat73" },
     { name = "numpy" },
