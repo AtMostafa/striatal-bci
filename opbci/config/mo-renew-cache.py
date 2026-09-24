@@ -1,4 +1,10 @@
 
+"""
+Update the pickles in the local storage for a list of sessions
+Run inside tmux
+uv run python opbci/config/mo-renew-cache.py
+"""
+
 from tqdm import tqdm
 import numpy as np
 import pandas as pd
