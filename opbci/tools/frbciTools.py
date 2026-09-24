@@ -295,7 +295,7 @@ def frbci_manifold_contribution_score(session: dataTools.bci_session, n_iter=100
     return score, bci_score, null_scores, bci_neurons, bci_area
 
 
-def frbci_manifold_r2_score(session: dataTools.bci_session, n_iter=1000, window_min=15):
+def frbci_manifold_r2_score(session: dataTools.bci_session, n_iter=1000):
     """
     Drop-in alternative to `frbci_manifold_contribution_score` (same signature and
     returns), with the per-unit metric swapped for `latents.unit_pca_r2`: the R² of
@@ -309,7 +309,6 @@ def frbci_manifold_r2_score(session: dataTools.bci_session, n_iter=1000, window_
 
     bci_area = get_bci_area(df, bci_chs)
     rates = np.concatenate(df[bci_area + '_rates'])
-    rates = rates[:int(window_min * 60 / df['bin_size'][0])]
     area_chs = df[bci_area + '_unit_guide'][0][:, 0]
     bci_neurons = np.where(np.isin(area_chs, bci_chs))[0]
     n_units = rates.shape[1]
