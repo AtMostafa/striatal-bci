@@ -295,6 +295,47 @@ def frbci_manifold_contribution_score(session: dataTools.bci_session, n_iter=100
     return score, bci_score, null_scores, bci_neurons, bci_area
 
 
+def frbci_manifold_r2_score(session: dataTools.bci_session, n_iter=1000, window_min=15):
+    """
+    Drop-in alternative to `frbci_manifold_contribution_score` (same signature and
+    returns), with the per-unit metric swapped for `latents.unit_pca_r2`: the R² of
+    reconstructing each BCI-area unit from the top-k PCs of the BCI area.
+    Only the first `window_min` minutes of (trimmed) session data are used.
+    score is the probability of BCI manifold R² being more than chance.
+    """
+    df = pyalTools.preprocess_general(session.pyal, remove_mua=True,
+                                      remove_low_firing_neurons=True)
+    session, df, bci_chs, _ = get_bci_channels(session, df)
+
+    bci_area = get_bci_area(df, bci_chs)
+    rates = np.concatenate(df[bci_area + '_rates'])
+    rates = rates[:int(window_min * 60 / df['bin_size'][0])]
+    area_chs = df[bci_area + '_unit_guide'][0][:, 0]
+    bci_neurons = np.where(np.isin(area_chs, bci_chs))[0]
+    n_units = rates.shape[1]
+
+    pca = PCA(n_components=min(defs.n_components, n_units), svd_solver='full').fit(rates)
+    r2 = latents.unit_pca_r2(pca, rates)
+
+    sorted_r2 = np.sort(r2)
+    ranks = np.searchsorted(sorted_r2, r2, side='left') / n_units
+
+    bci_score = ranks[bci_neurons].max()
+
+    non_bci_neurons = np.setdiff1d(np.arange(n_units), bci_neurons)
+    non_bci_by_channel = non_bci_neurons[np.argsort(area_chs[non_bci_neurons])]
+    n_bci = len(bci_neurons)
+    max_start = len(non_bci_by_channel) - n_bci
+    null_scores = np.array([
+        ranks[non_bci_by_channel[start:start + n_bci]].max()
+        for start in defs.rng.integers(0, max_start + 1, size=n_iter)
+    ])
+
+    score = np.mean(null_scores < bci_score)
+
+    return score, bci_score, null_scores, bci_neurons, bci_area
+
+
 def early_window_forecast_features(session: dataTools.bci_session, window_min=15,
                                    n_pca=30, n_iter_early=300) -> dict | tuple:
     """Compact per-session feature set computed ONLY from the first ``window_min``

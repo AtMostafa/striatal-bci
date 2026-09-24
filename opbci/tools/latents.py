@@ -132,6 +132,49 @@ def unit_pca_contribution(
     return unit_manifold_contribution(components, explained_variance, unit_variance)
 
 
+def unit_pca_r2(
+    pca: PCA,
+    X: np.ndarray,
+) -> np.ndarray:
+    """
+    Per-unit R² of reconstructing each unit from the top-k PCs of a fitted PCA.
+
+    Each unit is reconstructed from its projection onto the ``k`` retained
+    components, ``X_hat = pca.inverse_transform(pca.transform(X))``, and scored as
+
+        R²_i = 1 - sum_t (x_ti - x_hat_ti)^2 / sum_t (x_ti - mean_i)^2
+
+    i.e. how well the unit's activity is predicted by the k-dim manifold. On the
+    data the PCA was fit on this equals the communality ``sum_j rho_ij^2`` (the
+    unweighted square of :func:`unit_manifold_contribution`'s correlations); on
+    held-out ``X`` it is a cross-validated R² and can be negative.
+
+    Parameters
+    ----------
+    pca : sklearn.decomposition.PCA
+        A *fitted* PCA model (``whiten=False``). Its ``n_components_`` retained
+        components define the manifold.
+    X : np.ndarray, shape (n_samples, n_units)
+        Data to reconstruct -- usually the data the PCA was fitted on.
+
+    Returns
+    -------
+    np.ndarray, shape (n_units,)
+        Per-unit R², in [0, 1] on the fitting data. Zero-variance units get 0.
+    """
+    X = np.asarray(X, dtype=float)
+    if X.shape[1] != pca.components_.shape[1]:
+        raise ValueError(
+            f"X has {X.shape[1]} units but the PCA was fit on "
+            f"{pca.components_.shape[1]} features."
+        )
+    reconstruction = pca.inverse_transform(pca.transform(X))
+    ss_res = ((X - reconstruction) ** 2).sum(axis=0)
+    ss_tot = ((X - X.mean(axis=0)) ** 2).sum(axis=0)
+
+    return np.divide(ss_tot - ss_res, ss_tot, out=np.zeros_like(ss_tot), where=ss_tot > 0)
+
+
 def symmetric_alignment_index(
     X_a: np.ndarray,
     V_a: np.ndarray,
