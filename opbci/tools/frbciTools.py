@@ -296,7 +296,7 @@ def frbci_manifold_contribution_score(session: dataTools.bci_session, n_iter=100
 
 
 def early_window_forecast_features(session: dataTools.bci_session, window_min=15,
-                                   n_pca=30, n_iter_early=300) -> dict:
+                                   n_pca=30, n_iter_early=300) -> dict | tuple:
     """Compact per-session feature set computed ONLY from the first ``window_min``
     minutes of an FR-BCI session, paired with the two whole-session forecast targets:
     reward rate (rewards/min) and prelick score (`behavTools.prelick_score`).
