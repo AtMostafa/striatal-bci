@@ -177,11 +177,24 @@ def get_area_limits(df):
     return mop_edge_neuron, cp_edge_neuron
 
 
-@session_cache
-def fr_ramping_score(session, n_iter=1000):
-    """Firing-rate ramping score: where the best-ramping BCI-channel unit (highest
-    mean within-block rank across blocks) falls, as a percentile, among the best units
-    of same-sized, channel-neighbouring groups drawn from the rest of the population.
+def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000):
+    """Firing-rate ramping score of whatever trials `df` holds (a whole session, or a
+    time window of one): where the best-ramping BCI-channel unit (highest mean
+    within-block rank across blocks) falls, as a percentile, among the best units of
+    same-sized, channel-neighbouring groups drawn from the rest of the population.
+
+    Args:
+        df: preprocessed pyaldata DataFrame with `combined_rates` / `combined_unit_guide`
+            (as returned by `get_bci_channels`).
+        bci_neurons (np.ndarray): indices of BCI units in `combined_rates`.
+        th_times (np.ndarray): session times (s) of the adaptive threshold updates.
+        n_iter (int): number of null draws.
+
+    Returns:
+        tuple: (score, bci_score, null_scores, bci_neurons).
+
+    Raises:
+        ValueError: if no fixed-threshold block of >= 2 min falls within `df`.
     """
     def _block_ranges(df, th_times, bin_size, min_block_min=2.0):
         """Map each concatenated-rate bin to a fixed-threshold block and return the
@@ -215,18 +228,10 @@ def fr_ramping_score(session, n_iter=1000):
         best-performing unit, judged by its average rank across blocks)."""
         return block_ranks[:, neuron_idx].mean(axis=0).max()
 
-    df = pyalTools.preprocess_general(
-        session.pyal,
-        remove_mua=True,
-        remove_low_firing_neurons=True
-    )
-    session, df, bci_chs, bci_neurons = get_bci_channels(session, df)
-
     bin_size = df['bin_size'].iloc[0]
     rates = np.concatenate(df['combined_rates'])  # (n_bins, n_units) -- all units
     n_units = rates.shape[1]
 
-    _, th_times = session.get_log_data('firing_rate_th')
     th_times = np.asarray(th_times, dtype=float)
     ranges = _block_ranges(df, th_times, bin_size)
     if len(ranges) == 0:
@@ -254,19 +259,42 @@ def fr_ramping_score(session, n_iter=1000):
 
     return score, bci_score, null_scores, bci_neurons
 
-@session_cache
-def frbci_manifold_contribution_score(session: dataTools.bci_session, n_iter=1000):
-    """
-    Session-wide score for how much BCI-channel units contribute to the BCI-area PCA
-    manifold, comparable across sessions with different unit counts and different
-    numbers of BCI units.
-    score is the probability of BCI manifold contribution being more than chance.
-    similar to `frbciTools.fr_ramping_score`
-    """
-    df = pyalTools.preprocess_general(session.pyal, remove_mua=True,
-                                      remove_low_firing_neurons=True)
-    session, df, bci_chs, _ = get_bci_channels(session, df)
 
+@session_cache
+def fr_ramping_score(session, n_iter=1000):
+    """Whole-session `fr_ramping_score_df`.
+    The cache hashes only this wrapper's source: after editing `fr_ramping_score_df`, rerun
+    with `force_recompute=True`.
+    """
+    df = pyalTools.preprocess_general(
+        session.pyal,
+        remove_mua=True,
+        remove_low_firing_neurons=True
+    )
+    session, df, _, bci_neurons = get_bci_channels(session, df)
+    _, th_times = session.get_log_data('firing_rate_th')
+
+    return fr_ramping_score_df(df, bci_neurons, th_times, n_iter)
+
+
+def manifold_score_df(df, bci_chs, unit_metric, n_iter=1000):
+    """
+    Score for how much BCI-channel units contribute to the BCI-area PCA manifold, over
+    whatever trials `df` holds (a whole session, or a time window of one). Comparable
+    across sessions with different unit counts and different numbers of BCI units.
+    score is the probability of the BCI units' `unit_metric` being more than chance.
+    similar to `frbciTools.fr_ramping_score_df`
+
+    Args:
+        df: preprocessed pyaldata DataFrame (`preprocess_general`).
+        bci_chs (np.ndarray): BCI channels (from `get_bci_channels`).
+        unit_metric: per-unit metric with signature `(pca, X) -> (n_units,)`, e.g.
+            `latents.unit_pca_contribution` or `latents.unit_pca_r2`.
+        n_iter (int): number of null draws.
+
+    Returns:
+        tuple: (score, bci_score, null_scores, bci_neurons, bci_area).
+    """
     bci_area = get_bci_area(df, bci_chs)
     rates = np.concatenate(df[bci_area + '_rates'])
     area_chs = df[bci_area + '_unit_guide'][0][:, 0]
@@ -274,10 +302,10 @@ def frbci_manifold_contribution_score(session: dataTools.bci_session, n_iter=100
     n_units = rates.shape[1]
 
     pca = PCA(n_components=min(defs.n_components, n_units), svd_solver='full').fit(rates)
-    rm = latents.unit_pca_contribution(pca, rates)
+    unit_scores = unit_metric(pca, rates)
 
-    sorted_rm = np.sort(rm)
-    ranks = np.searchsorted(sorted_rm, rm, side='left') / n_units
+    sorted_scores = np.sort(unit_scores)
+    ranks = np.searchsorted(sorted_scores, unit_scores, side='left') / n_units
 
     bci_score = ranks[bci_neurons].max()
 
@@ -293,46 +321,47 @@ def frbci_manifold_contribution_score(session: dataTools.bci_session, n_iter=100
     score = np.mean(null_scores < bci_score)
 
     return score, bci_score, null_scores, bci_neurons, bci_area
+
+
+def _session_manifold_score(session, unit_metric, n_iter):
+    """Preprocess the whole session and run `manifold_score_df` on it."""
+    df = pyalTools.preprocess_general(session.pyal, remove_mua=True,
+                                      remove_low_firing_neurons=True)
+    session, df, bci_chs, _ = get_bci_channels(session, df)
+
+    return manifold_score_df(df, bci_chs, unit_metric, n_iter)
+
+
+@session_cache
+def frbci_manifold_contribution_score(session: dataTools.bci_session, n_iter=1000):
+    """Whole-session `manifold_score_df` with `latents.unit_pca_contribution`.
+    The cache hashes only this wrapper's source: after editing `manifold_score_df`, rerun
+    with `force_recompute=True`.
+    """
+    return _session_manifold_score(session, latents.unit_pca_contribution, n_iter)
 
 
 def frbci_manifold_r2_score(session: dataTools.bci_session, n_iter=1000):
     """
     Drop-in alternative to `frbci_manifold_contribution_score` (same signature and
-    returns), with the per-unit metric swapped for `latents.unit_pca_r2`: the R² of
+    returns): whole-session `manifold_score_df` with `latents.unit_pca_r2`, the R² of
     reconstructing each BCI-area unit from the top-k PCs of the BCI area.
-    Only the first `window_min` minutes of (trimmed) session data are used.
-    score is the probability of BCI manifold R² being more than chance.
     """
-    df = pyalTools.preprocess_general(session.pyal, remove_mua=True,
-                                      remove_low_firing_neurons=True)
-    session, df, bci_chs, _ = get_bci_channels(session, df)
+    return _session_manifold_score(session, latents.unit_pca_r2, n_iter)
 
+
+def bci_intrinsic_corr(df, bci_chs) -> float:
+    """Mean absolute pairwise Pearson correlation among the BCI-channel units' firing
+    rates, over whatever trials `df` holds. NaN if there are fewer than 2 BCI units.
+    """
     bci_area = get_bci_area(df, bci_chs)
-    rates = np.concatenate(df[bci_area + '_rates'])
     area_chs = df[bci_area + '_unit_guide'][0][:, 0]
-    bci_neurons = np.where(np.isin(area_chs, bci_chs))[0]
-    n_units = rates.shape[1]
-
-    pca = PCA(n_components=min(defs.n_components, n_units), svd_solver='full').fit(rates)
-    r2 = latents.unit_pca_r2(pca, rates)
-
-    sorted_r2 = np.sort(r2)
-    ranks = np.searchsorted(sorted_r2, r2, side='left') / n_units
-
-    bci_score = ranks[bci_neurons].max()
-
-    non_bci_neurons = np.setdiff1d(np.arange(n_units), bci_neurons)
-    non_bci_by_channel = non_bci_neurons[np.argsort(area_chs[non_bci_neurons])]
-    n_bci = len(bci_neurons)
-    max_start = len(non_bci_by_channel) - n_bci
-    null_scores = np.array([
-        ranks[non_bci_by_channel[start:start + n_bci]].max()
-        for start in defs.rng.integers(0, max_start + 1, size=n_iter)
-    ])
-
-    score = np.mean(null_scores < bci_score)
-
-    return score, bci_score, null_scores, bci_neurons, bci_area
+    bci_rates = np.concatenate(df[bci_area + '_rates'])[:, np.isin(area_chs, bci_chs)]
+    n_bci = bci_rates.shape[1]
+    if n_bci < 2:
+        return np.nan
+    corr = np.corrcoef(bci_rates, rowvar=False)
+    return float(np.abs(corr[np.triu_indices(n_bci, k=1)]).mean())
 
 
 def early_window_forecast_features(session: dataTools.bci_session, window_min=15,
@@ -412,13 +441,7 @@ def early_window_forecast_features(session: dataTools.bci_session, window_min=15
 
         # --- intrinsic correlation among BCI-channel units ---
         n_bci_units = int(bci.shape[1])
-        if n_bci_units >= 2:
-            bci_corr = np.corrcoef(bci, rowvar=False)
-            bci_intrinsic_corr = float(
-                np.abs(bci_corr[np.triu_indices(n_bci_units, k=1)]).mean()
-            )
-        else:
-            bci_intrinsic_corr = np.nan
+        intrinsic_corr = bci_intrinsic_corr(early_df, bci_chs)
 
         # --- manifold: variance-weighted loading + participation ratio (BCI area alone) ---
         n_pca_used = min(n_pca, rates_early.shape[1])
@@ -540,7 +563,7 @@ def early_window_forecast_features(session: dataTools.bci_session, window_min=15
             bci_level=bci_level,
             bci_var=bci_var,
             bci_drift=bci_drift,
-            bci_intrinsic_corr=bci_intrinsic_corr,
+            bci_intrinsic_corr=intrinsic_corr,
             n_bci_units=n_bci_units,
             bci_loading=bci_loading,
             loading_ratio=loading_ratio,
