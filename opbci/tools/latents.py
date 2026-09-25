@@ -87,7 +87,9 @@ def unit_manifold_contribution(
     explained_variance = np.asarray(explained_variance, dtype=float)
     unit_variance = np.asarray(unit_variance, dtype=float)
 
-    rho2 = (components.T ** 2) * explained_variance[None, :] / unit_variance[:, None]
+    loading = (components.T ** 2) * explained_variance[None, :]
+    rho2 = np.divide(loading, unit_variance[:, None], out=np.zeros_like(loading),
+                     where=unit_variance[:, None] > 0)
     rm = np.sqrt((rho2 * explained_variance[None, :]).sum(axis=1) / explained_variance.sum())
 
     return rm
