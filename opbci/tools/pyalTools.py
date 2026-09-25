@@ -122,7 +122,12 @@ def convert_pyal_to_trial_df(df: pd.DataFrame, apply_trim: bool = True) -> pd.Da
                 elif col == 'idx_trial_end':
                     pass  # already set above
                 elif col.endswith(SPIKE_COLS_SUFFIX) or col.startswith(POSE_COLS_PREFIX):
-                    row_dict[col] = np.concatenate(chunk[col].values, axis=0)
+                    # 1-bin rows come squeezed to (n_feat,) and empty ones as (0,) or (1, 0): restore 2-D
+                    signal = chunk[col].values
+                    n_feat = max((arr.shape[1] for arr in signal if np.ndim(arr) == 2), default=None)
+                    if n_feat is not None:
+                        signal = [np.reshape(arr, (-1, n_feat)) for arr in signal]
+                    row_dict[col] = np.concatenate(signal, axis=0)
                 elif col in new_idx_cols:
                     idx = chunk.index[chunk['trial_name'] == col.removeprefix('idx_')]
                     total = []
