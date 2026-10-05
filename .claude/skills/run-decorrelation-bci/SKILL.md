@@ -66,11 +66,16 @@ by animal= alone silently mixes types; filter on task= instead:
 So, when selecting sessions:
 
 ```python
-prof.get_filt_sessions(task='str-fr-bci')                    # one FR variant
-prof.get_filt_sessions(task='m1-fr-bci')                     # the other FR variant
-prof.get_filt_sessions(task='m1-str-rrr')                    # RRR
-prof.get_filt_sessions(task='str-fr-bci', animal=my_animal)  # combine; don't rely on animal
+session_list, data_dict = defs.get_fr_sessions(prof)       # standard FR list: str + m1
+str_list, _ = defs.get_fr_sessions(prof, 'str')            # one FR variant
+m1_list, _ = defs.get_fr_sessions(prof, 'm1')              # the other FR variant
+defs.get_fr_sessions(prof)[1].get(my_animal, [])           # one animal; don't filter on animal alone
+prof.get_session_list(task='m1-str-rrr')                   # RRR (no standard helper yet)
 ```
+
+FR session lists **always** come from `defs.get_fr_sessions` (`opbci/config/defs.py`), never
+from hand-written `get_session_list` / `get_filt_sessions` filters. See CLAUDE.md, "Standard FR
+session list".
 
 `has_feedback=True` is **not** an FR filter — it returns RRR sessions too.
 
