@@ -5,6 +5,10 @@ import pyaldata as pyal
 import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.decomposition import PCA
+from sklearn.linear_model import RidgeCV
+from sklearn.model_selection import KFold, cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 from . import pyalTools, dataTools, logTools, latents, behavTools
 from .cacheTools import session_cache
 from ..config import defs
@@ -362,6 +366,62 @@ def bci_intrinsic_corr(df, bci_chs) -> float:
         return np.nan
     corr = np.corrcoef(bci_rates, rowvar=False)
     return float(np.abs(corr[np.triu_indices(n_bci, k=1)]).mean())
+
+
+def decode_bci_rate_score(df, input_field='notbci_pca', target_field='bci_rate',
+                          n_hist=10, n_splits=10) -> float:
+    """Whole-trial decoding score of `target_field` from `input_field` (with `n_hist` bins
+    of history), as in Section C of `mo-bcifr-decoding.ipynb`: StandardScaler + RidgeCV,
+    contiguous (unshuffled) `n_splits`-fold CV over all bins of `df`.
+
+    Returns:
+        float: mean cross-validated R².
+    """
+    features = np.concatenate([dataTools.add_history(arr, n_hist) for arr in df[input_field]])
+    target = np.concatenate(df[target_field].values)
+    model = make_pipeline(
+        StandardScaler(),
+        RidgeCV(alphas=np.array((0.01, 0.1, 1, 10), dtype=float))
+    )
+    scores = cross_val_score(model, features, target, scoring='r2', cv=KFold(n_splits=n_splits))
+    return float(scores.mean())
+
+
+def cm_fr_change(df, area, only_rewarded=True, change_type='perc_change') -> np.ndarray:
+    """Per-trial, per-unit firing-rate change at cursor match, relative to the session mean.
+    Same definition as `cm_change` in `analysis/ce/ce-fr-tuning.ipynb`, for one area:
+    the mean rate in [-0.1, 0.1] s around `idx_cursor_match` (smoothed `{area}_spikes`)
+    compared with the session mean of `{area}_rates`.
+
+    Args:
+        df: preprocessed pyaldata DataFrame with `{area}_spikes` and `{area}_rates`.
+        area (str): area prefix, e.g. 'cp' or 'mop'.
+        only_rewarded (bool): if True, only use cursor matches of rewarded trials.
+        change_type (str): one of {'diff', 'perc_change', 'ratio'}.
+
+    Returns:
+        np.ndarray: change values, shape (n_events, n_units).
+    """
+    cm_rates = pyalTools.restrict_to_interval_inclusive(
+        df, event_name='idx_cursor_match', t_before=-0.1, t_after=0.1,
+        extract_field=f'{area}_spikes', only_rewarded=only_rewarded
+    ).mean(axis=1)
+    mean_rates = np.concatenate(df[f'{area}_rates'].values).mean(axis=0)
+
+    if change_type == 'diff':
+        return cm_rates - mean_rates
+    if change_type == 'perc_change':
+        return (cm_rates - mean_rates) / mean_rates
+    if change_type == 'ratio':
+        return cm_rates / mean_rates
+    raise ValueError(f"unknown change_type: {change_type}")
+
+
+def get_tuned_units(df, area, threshold=4) -> np.ndarray:
+    """Boolean mask over `{area}_unit_guide` of units tuned to cursor match: mean
+    `cm_fr_change` (perc_change) above `threshold`, as in `analysis/ce/ce-fr-tuning.ipynb`.
+    """
+    return cm_fr_change(df, area).mean(axis=0) > threshold
 
 
 def early_window_forecast_features(session: dataTools.bci_session, window_min=15,
