@@ -4,6 +4,7 @@ import numpy as np
 import pyaldata as pyal
 import matplotlib.pyplot as plt
 import pandas as pd
+import scipy.signal
 from sklearn.decomposition import PCA
 from sklearn.linear_model import RidgeCV
 from sklearn.model_selection import KFold, cross_val_score
@@ -155,6 +156,67 @@ def get_fr_threshold(session) -> tuple[np.ndarray, np.ndarray]:
         raise ValueError('no firing-rate threshold in the logs; not an FR-BCI session')
 
     return np.array(thresholds), np.array(times)
+
+
+def online_bci_fr(session) -> tuple[np.ndarray, np.ndarray]:
+    """Real-time firing rate the FR-BCI decoder computed at each update, rebuilt from the
+    logged `spike_count`: the Gaussian(std=1.5)-weighted average, across the BCI channels,
+    of the raw threshold-crossing counts of one BCI bin (`session.bin_size`). Same as
+    `Nodes.NODE2_cursor_calculation` in real-time-neuropixels (branch `str-fr-bci`), whose
+    cursor is `clip(round(fr / fr_th * 100), 1, 100)`.
+
+    Call `correct_changing_bci_channels(session, df)` first, so that `session.chmap['BCI']`
+    holds the channels of the analysed window.
+
+    Returns:
+        np.ndarray: online firing rate, one value per BCI update.
+        np.ndarray: log time (s) of each update, on the neural t=0 (first sync rising edge).
+    """
+    spike_count, times = session.get_log_data('spike_count')
+    bci_chs = session.chmap['BCI']
+    weights = scipy.signal.windows.gaussian(len(bci_chs), std=1.5)
+    online_fr = np.average(np.asarray(spike_count, dtype=float)[:, bci_chs], weights=weights, axis=1)
+    return online_fr, np.asarray(times, dtype=float)
+
+
+def rates_at_log_times(df, field, log_times, window_s, lag_s=0.) -> tuple[np.ndarray, np.ndarray]:
+    """Average of `field` per unit over `[t - lag_s - window_s, t - lag_s)` for each log time
+    `t`, on the absolute bin grid of `df` (`idx_trial_start` + bin, `df['bin_size'][0]`).
+    Windows touching a bin that `df` does not hold (trimmed or dropped trials) are dropped.
+
+    Args:
+        df: pyaldata DataFrame holding `field`, e.g. `cp_rates`.
+        field (str): time-varying field, `(T, n_units)` per trial.
+        log_times (np.ndarray): log times (s), on the neural t=0.
+        window_s (float): window length (s), e.g. `session.bin_size` for the online BCI bin.
+        lag_s (float): shift of the window back from `t` (s); may be negative.
+
+    Returns:
+        np.ndarray: averaged `field`, `(n_kept, n_units)`.
+        np.ndarray: boolean mask over `log_times` of the kept windows.
+    """
+    bin_size = df['bin_size'].iloc[0]
+    abs_bins = np.concatenate([start + np.arange(arr.shape[0])
+                               for start, arr in zip(df['idx_trial_start'], df[field])])
+    signal = np.concatenate(df[field].values).astype(float)
+
+    first_bin = abs_bins.min()
+    n_grid = abs_bins.max() - first_bin + 1
+    dense = np.zeros((n_grid, signal.shape[1]))
+    covered = np.zeros(n_grid)
+    dense[abs_bins - first_bin] = signal
+    covered[abs_bins - first_bin] = 1
+    cum_signal = np.vstack([np.zeros((1, signal.shape[1])), np.cumsum(dense, axis=0)])
+    cum_covered = np.concatenate([[0], np.cumsum(covered)])
+
+    n_win = int(round(window_s / bin_size))
+    ends = np.floor((np.asarray(log_times) - lag_s) / bin_size).astype(int) - first_bin
+    starts = ends - n_win
+    keep = (starts >= 0) & (ends <= n_grid)
+    keep[keep] = (cum_covered[ends[keep]] - cum_covered[starts[keep]]) == n_win
+
+    window_rates = (cum_signal[ends[keep]] - cum_signal[starts[keep]]) / n_win
+    return window_rates, keep
 
 
 def get_area_limits(df):
