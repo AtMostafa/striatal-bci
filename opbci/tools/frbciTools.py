@@ -7,7 +7,7 @@ import pandas as pd
 import scipy.signal
 from sklearn.decomposition import PCA
 from sklearn.linear_model import RidgeCV
-from sklearn.metrics import make_scorer
+from sklearn.metrics import get_scorer, make_scorer
 from sklearn.model_selection import KFold, cross_val_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -436,14 +436,24 @@ def pearson_r(y_true, y_pred) -> float:
     return float(np.corrcoef(np.ravel(y_true), np.ravel(y_pred))[0, 1])
 
 
+def decode_scorer(scoring='r2'):
+    """sklearn scorer for decoding: 'pearson' gives the Pearson r between the held-out target
+    and its prediction (bounded in [-1, 1], unlike R²); any other value is passed to
+    `sklearn.metrics.get_scorer` (e.g. 'r2', 'explained_variance'). The scorer is called as
+    `scorer(fitted_model, X, y)` and can be passed as `scoring=` to `cross_val_score`.
+    """
+    if scoring == 'pearson':
+        return make_scorer(pearson_r)
+    return get_scorer(scoring)
+
+
 def decode_bci_rate_score(df, input_field='notbci_pca', target_field='bci_rate',
                           n_hist=10, n_splits=10, scoring='r2') -> float:
     """Whole-trial decoding score of `target_field` from `input_field` (with `n_hist` bins
     of history), as in Section C of `mo-bcifr-decoding.ipynb`: StandardScaler + RidgeCV,
     contiguous (unshuffled) `n_splits`-fold CV over all bins of `df`.
 
-    `scoring` is any sklearn scoring, or 'pearson' for the Pearson r between the held-out
-    target and its prediction (bounded in [-1, 1], unlike R²).
+    `scoring` is any value accepted by `decode_scorer` ('r2', 'pearson', ...).
 
     Returns:
         float: mean cross-validated score.
@@ -454,9 +464,8 @@ def decode_bci_rate_score(df, input_field='notbci_pca', target_field='bci_rate',
         StandardScaler(),
         RidgeCV(alphas=np.array((0.01, 0.1, 1, 10), dtype=float))
     )
-    if scoring == 'pearson':
-        scoring = make_scorer(pearson_r)
-    scores = cross_val_score(model, features, target, scoring=scoring, cv=KFold(n_splits=n_splits))
+    scores = cross_val_score(model, features, target, scoring=decode_scorer(scoring),
+                             cv=KFold(n_splits=n_splits))
     return float(scores.mean())
 
 
