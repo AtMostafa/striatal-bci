@@ -7,6 +7,7 @@ import pandas as pd
 import scipy.signal
 from sklearn.decomposition import PCA
 from sklearn.linear_model import RidgeCV
+from sklearn.metrics import make_scorer
 from sklearn.model_selection import KFold, cross_val_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -430,14 +431,22 @@ def bci_intrinsic_corr(df, bci_chs) -> float:
     return float(np.abs(corr[np.triu_indices(n_bci, k=1)]).mean())
 
 
+def pearson_r(y_true, y_pred) -> float:
+    """Pearson correlation between true and predicted values (both flattened)."""
+    return float(np.corrcoef(np.ravel(y_true), np.ravel(y_pred))[0, 1])
+
+
 def decode_bci_rate_score(df, input_field='notbci_pca', target_field='bci_rate',
-                          n_hist=10, n_splits=10) -> float:
+                          n_hist=10, n_splits=10, scoring='r2') -> float:
     """Whole-trial decoding score of `target_field` from `input_field` (with `n_hist` bins
     of history), as in Section C of `mo-bcifr-decoding.ipynb`: StandardScaler + RidgeCV,
     contiguous (unshuffled) `n_splits`-fold CV over all bins of `df`.
 
+    `scoring` is any sklearn scoring, or 'pearson' for the Pearson r between the held-out
+    target and its prediction (bounded in [-1, 1], unlike R²).
+
     Returns:
-        float: mean cross-validated R².
+        float: mean cross-validated score.
     """
     features = np.concatenate([dataTools.add_history(arr, n_hist) for arr in df[input_field]])
     target = np.concatenate(df[target_field].values)
@@ -445,7 +454,9 @@ def decode_bci_rate_score(df, input_field='notbci_pca', target_field='bci_rate',
         StandardScaler(),
         RidgeCV(alphas=np.array((0.01, 0.1, 1, 10), dtype=float))
     )
-    scores = cross_val_score(model, features, target, scoring='r2', cv=KFold(n_splits=n_splits))
+    if scoring == 'pearson':
+        scoring = make_scorer(pearson_r)
+    scores = cross_val_score(model, features, target, scoring=scoring, cv=KFold(n_splits=n_splits))
     return float(scores.mean())
 
 
