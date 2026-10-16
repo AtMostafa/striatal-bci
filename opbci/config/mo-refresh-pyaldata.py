@@ -33,7 +33,7 @@ import traceback
 
 from tqdm import tqdm
 
-from opbci import params, profileTools
+from opbci import defs, params, profileTools
 
 # The repo venv also ships a `bnd` (0.1.9.3) that shadows the uv tool on PATH,
 # so the new one is called by absolute path.
@@ -241,7 +241,9 @@ def main():
         session_list = list(args.sessions)
     else:
         prof = profileTools.profile()
-        session_list, _ = prof.get_session_list(task='fr-bci')
+        # every FR session, so the refresh drops the standard quality filters
+        session_list, _ = defs.get_fr_sessions(
+            prof, has_feedback=None, spikeglx_crashed=None, good_lickometer=None, is_bad=None)
         if args.animal:
             session_list = [name for name in session_list if name.startswith(args.animal)]
 

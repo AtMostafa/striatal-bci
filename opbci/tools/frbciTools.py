@@ -4,7 +4,13 @@ import numpy as np
 import pyaldata as pyal
 import matplotlib.pyplot as plt
 import pandas as pd
+import scipy.signal
 from sklearn.decomposition import PCA
+from sklearn.linear_model import RidgeCV
+from sklearn.metrics import get_scorer, make_scorer
+from sklearn.model_selection import KFold, cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 from . import pyalTools, dataTools, logTools, latents, behavTools
 from .cacheTools import session_cache
 from ..config import defs
@@ -151,6 +157,67 @@ def get_fr_threshold(session) -> tuple[np.ndarray, np.ndarray]:
         raise ValueError('no firing-rate threshold in the logs; not an FR-BCI session')
 
     return np.array(thresholds), np.array(times)
+
+
+def online_bci_fr(session) -> tuple[np.ndarray, np.ndarray]:
+    """Real-time firing rate the FR-BCI decoder computed at each update, rebuilt from the
+    logged `spike_count`: the Gaussian(std=1.5)-weighted average, across the BCI channels,
+    of the raw threshold-crossing counts of one BCI bin (`session.bin_size`). Same as
+    `Nodes.NODE2_cursor_calculation` in real-time-neuropixels (branch `str-fr-bci`), whose
+    cursor is `clip(round(fr / fr_th * 100), 1, 100)`.
+
+    Call `correct_changing_bci_channels(session, df)` first, so that `session.chmap['BCI']`
+    holds the channels of the analysed window.
+
+    Returns:
+        np.ndarray: online firing rate, one value per BCI update.
+        np.ndarray: log time (s) of each update, on the neural t=0 (first sync rising edge).
+    """
+    spike_count, times = session.get_log_data('spike_count')
+    bci_chs = session.chmap['BCI']
+    weights = scipy.signal.windows.gaussian(len(bci_chs), std=1.5)
+    online_fr = np.average(np.asarray(spike_count, dtype=float)[:, bci_chs], weights=weights, axis=1)
+    return online_fr, np.asarray(times, dtype=float)
+
+
+def rates_at_log_times(df, field, log_times, window_s, lag_s=0.) -> tuple[np.ndarray, np.ndarray]:
+    """Average of `field` per unit over `[t - lag_s - window_s, t - lag_s)` for each log time
+    `t`, on the absolute bin grid of `df` (`idx_trial_start` + bin, `df['bin_size'][0]`).
+    Windows touching a bin that `df` does not hold (trimmed or dropped trials) are dropped.
+
+    Args:
+        df: pyaldata DataFrame holding `field`, e.g. `cp_rates`.
+        field (str): time-varying field, `(T, n_units)` per trial.
+        log_times (np.ndarray): log times (s), on the neural t=0.
+        window_s (float): window length (s), e.g. `session.bin_size` for the online BCI bin.
+        lag_s (float): shift of the window back from `t` (s); may be negative.
+
+    Returns:
+        np.ndarray: averaged `field`, `(n_kept, n_units)`.
+        np.ndarray: boolean mask over `log_times` of the kept windows.
+    """
+    bin_size = df['bin_size'].iloc[0]
+    abs_bins = np.concatenate([start + np.arange(arr.shape[0])
+                               for start, arr in zip(df['idx_trial_start'], df[field])])
+    signal = np.concatenate(df[field].values).astype(float)
+
+    first_bin = abs_bins.min()
+    n_grid = abs_bins.max() - first_bin + 1
+    dense = np.zeros((n_grid, signal.shape[1]))
+    covered = np.zeros(n_grid)
+    dense[abs_bins - first_bin] = signal
+    covered[abs_bins - first_bin] = 1
+    cum_signal = np.vstack([np.zeros((1, signal.shape[1])), np.cumsum(dense, axis=0)])
+    cum_covered = np.concatenate([[0], np.cumsum(covered)])
+
+    n_win = int(round(window_s / bin_size))
+    ends = np.floor((np.asarray(log_times) - lag_s) / bin_size).astype(int) - first_bin
+    starts = ends - n_win
+    keep = (starts >= 0) & (ends <= n_grid)
+    keep[keep] = (cum_covered[ends[keep]] - cum_covered[starts[keep]]) == n_win
+
+    window_rates = (cum_signal[ends[keep]] - cum_signal[starts[keep]]) / n_win
+    return window_rates, keep
 
 
 def get_area_limits(df):
@@ -362,6 +429,81 @@ def bci_intrinsic_corr(df, bci_chs) -> float:
         return np.nan
     corr = np.corrcoef(bci_rates, rowvar=False)
     return float(np.abs(corr[np.triu_indices(n_bci, k=1)]).mean())
+
+
+def pearson_r(y_true, y_pred) -> float:
+    """Pearson correlation between true and predicted values (both flattened)."""
+    return float(np.corrcoef(np.ravel(y_true), np.ravel(y_pred))[0, 1])
+
+
+def decode_scorer(scoring='r2'):
+    """sklearn scorer for decoding: 'pearson' gives the Pearson r between the held-out target
+    and its prediction (bounded in [-1, 1], unlike R²); any other value is passed to
+    `sklearn.metrics.get_scorer` (e.g. 'r2', 'explained_variance'). The scorer is called as
+    `scorer(fitted_model, X, y)` and can be passed as `scoring=` to `cross_val_score`.
+    """
+    if scoring == 'pearson':
+        return make_scorer(pearson_r)
+    return get_scorer(scoring)
+
+
+def decode_bci_rate_score(df, input_field='notbci_pca', target_field='bci_rate',
+                          n_hist=10, n_splits=10, scoring='r2') -> float:
+    """Whole-trial decoding score of `target_field` from `input_field` (with `n_hist` bins
+    of history), as in Section C of `mo-bcifr-decoding.ipynb`: StandardScaler + RidgeCV,
+    contiguous (unshuffled) `n_splits`-fold CV over all bins of `df`.
+
+    `scoring` is any value accepted by `decode_scorer` ('r2', 'pearson', ...).
+
+    Returns:
+        float: mean cross-validated score.
+    """
+    features = np.concatenate([dataTools.add_history(arr, n_hist) for arr in df[input_field]])
+    target = np.concatenate(df[target_field].values)
+    model = make_pipeline(
+        StandardScaler(),
+        RidgeCV(alphas=np.array((0.01, 0.1, 1, 10), dtype=float))
+    )
+    scores = cross_val_score(model, features, target, scoring=decode_scorer(scoring),
+                             cv=KFold(n_splits=n_splits))
+    return float(scores.mean())
+
+
+def cm_fr_change(df, area, only_rewarded=True, change_type='perc_change') -> np.ndarray:
+    """Per-trial, per-unit firing-rate change at cursor match, relative to the session mean.
+    Same definition as `cm_change` in `analysis/ce/ce-fr-tuning.ipynb`, for one area:
+    the mean rate in [-0.1, 0.1] s around `idx_cursor_match` (smoothed `{area}_spikes`)
+    compared with the session mean of `{area}_rates`.
+
+    Args:
+        df: preprocessed pyaldata DataFrame with `{area}_spikes` and `{area}_rates`.
+        area (str): area prefix, e.g. 'cp' or 'mop'.
+        only_rewarded (bool): if True, only use cursor matches of rewarded trials.
+        change_type (str): one of {'diff', 'perc_change', 'ratio'}.
+
+    Returns:
+        np.ndarray: change values, shape (n_events, n_units).
+    """
+    cm_rates = pyalTools.restrict_to_interval_inclusive(
+        df, event_name='idx_cursor_match', t_before=-0.1, t_after=0.1,
+        extract_field=f'{area}_spikes', only_rewarded=only_rewarded
+    ).mean(axis=1)
+    mean_rates = np.concatenate(df[f'{area}_rates'].values).mean(axis=0)
+
+    if change_type == 'diff':
+        return cm_rates - mean_rates
+    if change_type == 'perc_change':
+        return (cm_rates - mean_rates) / mean_rates
+    if change_type == 'ratio':
+        return cm_rates / mean_rates
+    raise ValueError(f"unknown change_type: {change_type}")
+
+
+def get_tuned_units(df, area, threshold=4) -> np.ndarray:
+    """Boolean mask over `{area}_unit_guide` of units tuned to cursor match: mean
+    `cm_fr_change` (perc_change) above `threshold`, as in `analysis/ce/ce-fr-tuning.ipynb`.
+    """
+    return cm_fr_change(df, area).mean(axis=0) > threshold
 
 
 def early_window_forecast_features(session: dataTools.bci_session, window_min=15,

@@ -17,6 +17,33 @@ n_targets = 2
 output_dims = 3
 mini_session_min = 15  # min: window length at each end of a session (within-session drift)
 
+FR_TASKS = {"str": "str-fr-bci", "m1": "m1-fr-bci"}
+FR_FILTER = dict(has_feedback=True, spikeglx_crashed=False, good_lickometer=True, is_bad=False)
+
+
+def get_fr_sessions(profile, area=None, **filters) -> tuple[list[str], dict[str, list[str]]]:
+    """Standard FR-BCI session list: the one place FR sessions are selected.
+    profile : profileTools.profile (passed in, so importing defs never reads the profile)
+    area    : 'str' -> str-fr-bci, 'm1' -> m1-fr-bci, None -> both
+    filters : added to / override FR_FILTER; a value of None drops that filter
+    Returns (session_list, data_dict) like `profile.get_session_list`, data_dict: animal -> sessions
+
+    Examples
+    --------
+    >>> session_list, data_dict = defs.get_fr_sessions(profile)
+    >>> str_list, _ = defs.get_fr_sessions(profile, 'str', has_prelick=True)
+    """
+    tasks = set(FR_TASKS.values()) if area is None else {FR_TASKS[area]}
+    filters = {key: val for key, val in (FR_FILTER | filters).items() if val is not None}
+    data_dict = {}
+    for animal in profile.get_animals():
+        sessions = [s for s in profile.get_filt_sessions(animal=animal, **filters)
+                    if profile.get_session(s).get("task") in tasks]
+        if sessions:
+            data_dict[animal] = sessions
+    return [s for sl in data_dict.values() for s in sl], data_dict
+
+
 def cm_timeseries(trial) -> np.ndarray:
     """Return a boolean time-series marking the cursor-match hold period within a trial.
     Returns

@@ -89,7 +89,7 @@ bci_session(name)                  # lazy-loads .pyal, .df (logs), .chmap, .conf
 | `cacheTools` | `session_cache` decorator — disk-caches a session-based function's output to a pickle in the session dir |
 | `frbciTools` | `frbci_preprocess()` main pipeline; `get_bci_area()` |
 | `pyalTools` | Extends pyaldata: trial conversion, preprocessing, PCA, log resampling |
-| `profileTools` | `profile` class — session metadata from Excel; `get_filt_sessions()` |
+| `profileTools` | `profile` class — session metadata from Excel; `get_filt_sessions()`. FR session lists go through `defs.get_fr_sessions` |
 | `logTools` | Parses BCI log DataFrames, channel maps, BCI config |
 | `similarity` | `cca()`, `rrr()`, `procrustes_wrapper()`, `VAF_pc_cc()` |
 | `latents` | Subspace alignment indices, cursor-match vs random PCA |
@@ -130,10 +130,39 @@ session, so an animal filter silently mixes them and the non-FR ones crash
 sessions too). Some FR animals also switch the BCI between striatum and M1 across days, so
 the BCI area comes from the channel map (`frbciTools.get_bci_area`), not the task name.
 
+### Standard FR session list — always use `defs.get_fr_sessions`
+
+**Every FR-BCI session list must come from `defs.get_fr_sessions`** (`opbci/config/defs.py`).
+Never build one by hand with `profile.get_session_list` / `get_filt_sessions` and a `*-fr-bci`
+task, and never copy the filter kwargs into a notebook.
+
 ```python
-prof.get_filt_sessions(task='str-fr-bci')                    # one FR variant
-prof.get_filt_sessions(task='m1-str-rrr')                    # RRR
-prof.get_filt_sessions(task='str-fr-bci', animal=my_animal)  # combine; don't rely on animal
+from opbci import defs, profileTools
+profile = profileTools.profile()
+
+session_list, data_dict = defs.get_fr_sessions(profile)          # str-fr-bci + m1-fr-bci
+str_list, str_dict = defs.get_fr_sessions(profile, 'str')        # str-fr-bci only
+m1_list, m1_dict = defs.get_fr_sessions(profile, 'm1')           # m1-fr-bci only
+session_list, _ = defs.get_fr_sessions(profile, has_prelick=True)  # extra criterion on top
+```
+
+- The standard filter is `defs.FR_FILTER`: `has_feedback=True, spikeglx_crashed=False,
+  good_lickometer=True, is_bad=False`. `defs.FR_TASKS` maps `'str'` / `'m1'` to the task
+  names, and the task match is exact.
+- It returns `(session_list, data_dict)`, the same pair as `profile.get_session_list`
+  (`data_dict`: animal → sessions). Per-animal lists come from `data_dict[animal]`.
+- Pass keyword overrides **only** for a real extra criterion (e.g. `has_prelick=True`). A
+  value of `None` drops a standard filter. Do this only when the analysis needs every FR
+  session (e.g. `config/mo-refresh-pyaldata.py`), never to quietly loosen an analysis.
+- `profile` is passed in, so importing `defs` never reads the profile. Build it once in the
+  main process.
+- `area` is the **task** label. The per-session BCI area still comes from the channel map
+  (`frbciTools.get_bci_area`).
+
+RRR has no standard helper yet. Select it on `task` directly:
+
+```python
+session_list, data_dict = profile.get_session_list(task='m1-str-rrr', ...)  # RRR
 ```
 
 Animals and sessions are added continuously — never hardcode their names. For the current
@@ -327,7 +356,7 @@ For **non-rewarded trials** (`reward == False`): `idx_cursor_match` may be prese
 ## Notebook patterns
 
 - **All imports go in the first code cell** — never scatter imports across later cells. The only exception is an import that must live inside a function body (e.g. a `joblib`/loky worker, since spawned processes don't inherit notebook state).
-- Iterate sessions via `profile.get_filt_sessions(task='str-fr-bci', ...)` — **filter on `task`**, not on `animal` or `has_feedback`, or you will mix session types and crash `frbci_preprocess`. See "Session types" above.
+- Iterate FR sessions **only** via `defs.get_fr_sessions(profile, ...)` (see "Standard FR session list" above), and RRR via `profile.get_session_list(task='m1-str-rrr', ...)`. Never filter on `animal` or `has_feedback` alone, or you will mix session types and crash `frbci_preprocess`.
 - For multi-session analyses, default to `joblib.Parallel(n_jobs=-1, verbose=5)` + `delayed(worker_fn)`. The worker function must be self-contained (import all modules internally — loky spawns fresh processes that don't inherit notebook state) and return error tuples like `(None, str(e), session_name)` to skip bad sessions gracefully. A sequential `try/except` + `tqdm.write()` loop is fine for quick/debug runs.
 - **Constructing `profileTools.profile()` inside a joblib worker is safe, but wasteful.** It used to corrupt the shared local `opbci-profile.xlsx` — the constructor overwrote it in place from RDS, so parallel workers raced and failed with spurious `Excel file format cannot be determined` / `File is not a zip file` / `Truncated file header` errors. `download_profile_from_rds` now copies to a temp file and swaps it in with `os.replace`, so readers only ever see a complete workbook (verified: 300/300 concurrent reads succeed, versus 40/300 with the old in-place copy). Preprocessing itself now reads the profile from workers, so the old prohibition could not hold anyway. What remains is a **performance** point: each construction re-parses the workbook, and re-copies it whenever the RDS master has changed. Still build profile-derived metadata (e.g. `task`, `r_hemi`) **once in the main process** and pass the scalars in, but a lookup in a worker is no longer a correctness bug.
 - Reading a session's metadata without a profile object: `profileTools.get_session_row(name)` (whole row, `None` if unavailable) and `profileTools.get_trim(name)` (the `start_s`/`end_s` pair). Both refresh (read-only) from RDS on every call, so an edit to the master is picked up immediately; the copy itself is skipped when the master is unchanged, which keeps them at ~0.05 s instead of ~4 s. That copy is the only RDS access Claude may make — see "RDS is off-limits" above.
@@ -338,7 +367,7 @@ For **non-rewarded trials** (`reward == False`): `idx_cursor_match` may be prese
 Follow the layout of `opbci/analysis/mo/mo-bcifr-decoding.ipynb` for any analysis that sweeps sessions:
 
 1. **Single-session exploration cell(s) first** — run the analysis on one hand-picked `dataTools.bci_session(...)` to sanity-check the logic before scaling out.
-2. **Session-list cell** — `session_list, _ = profile.get_session_list(task=..., ...)` (filter on `task`).
+2. **Session-list cell** — `session_list, data_dict = defs.get_fr_sessions(profile)` (or `'str'` / `'m1'` for a single area). Never write out the filter kwargs.
 3. **Worker cell** — a self-contained `def _worker(session_name, ...)`: all imports inside the body, wrapped in `try/except` that returns `(key, value, session_name)` on success and `(None, str(e), session_name)` on failure. `key` is whatever you later split the results on (e.g. `bci_area`).
 4. **Run + unpack cell** — `results = Parallel(n_jobs=5)(delayed(_worker)(s, ...) for s in session_list)`, then a plain loop that skips `key is None` with `tqdm.write(...)` and appends the rest into per-group lists:
    ```python
