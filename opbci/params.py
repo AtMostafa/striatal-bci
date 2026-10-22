@@ -11,6 +11,10 @@ from .tools.utilityTools import get_repo_root
 repoPath = get_repo_root()
 root = pathlib.Path(r"C:\data") if platform.system() == 'Windows' else pathlib.Path('/data')
 rds = pathlib.Path(r"X:\live") if platform.system() == 'Windows' else pathlib.Path('/rds')
+# brain12 override (branch cwert): OPBCI_ROOT=/data/bci_tmp holds per-session dirs of symlinks into the
+# read-only share, so caches land locally; OPBCI_RDS=/mnt/rds/live is only read (profile xlsx, raw .bin)
+root = pathlib.Path(os.environ.get('OPBCI_ROOT', root))
+rds = pathlib.Path(os.environ.get('OPBCI_RDS', rds))
 figPath = repoPath / 'opbci' / 'pdfs'
 profilePath = repoPath / 'opbci' / 'config' / 'opbci-profile.xlsx'
 
