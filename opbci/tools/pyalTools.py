@@ -416,7 +416,7 @@ def combine_neural_fields(df):
     return df
 
 
-def get_rates_full_session(df, spike_field, std=0.05):
+def get_rates_full_session(df, spike_field, std=0.05, sqrt_transform=False):
     """
     This function will get the firing rate of all the trials concatenated. It will return a 2D array of shape (n_timepoints, n_neurons)
     This is needed because the function pyal.add_firing_rates does it for individual trials so there are discontinuities in the concatenated data
@@ -425,6 +425,8 @@ def get_rates_full_session(df, spike_field, std=0.05):
         df (pd.DataFrame): pyaldata dataframe
         spike_field (str): name of the field with the spikes to get the firing rates from
         std (float): standard deviation of the gaussian kernel used to smooth the firing rates (seconds
+        sqrt_transform (bool): square-root the spike counts before smoothing, as `preprocess_general(get_firing_rates=True)` does.
+            Leave False if `spike_field` was already sqrt-transformed, otherwise the sqrt is applied twice.
     
     Returns:
         rates (np.ndarray): firing rates of shape (n_timepoints, n_neurons)
@@ -433,6 +435,8 @@ def get_rates_full_session(df, spike_field, std=0.05):
         raise ValueError("spike_field should end with '_spikes'")
     
     spikes = np.vstack(df[spike_field])
+    if sqrt_transform:
+        spikes = np.sqrt(spikes)
     bin_size = df.bin_size[0]
     
     win = pyal.smoothing.norm_gauss_window(bin_size, std)
@@ -442,7 +446,7 @@ def get_rates_full_session(df, spike_field, std=0.05):
     return rates    
 
 
-def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_field, only_rewarded=True, overlapping=True):
+def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_field, only_rewarded=True, overlapping=True, sqrt_transform=False):
     '''
     Custom restrict_to_interval function that will include time before/after cursor match found in the other trials.
     For simplicity, it will return the relevant signal already concatenated into a 3D array
@@ -455,6 +459,7 @@ def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_fi
         extract_field (str): Name of the column in df with the data to extract.
         only_rewarded (bool): If True, only include rewarded trials.
         overlapping (bool): If False, discard events if there is another event in the interval. If True, keep all events even if they overlap.
+        sqrt_transform (bool): Passed to `get_rates_full_session` when `extract_field` is a spikes field.
         
     Returns:
         np.ndarray: Extracted data of shape (n_trials, n_timepoints, n_neurons).
@@ -475,7 +480,7 @@ def restrict_to_interval_inclusive(df, event_name, t_before, t_after, extract_fi
     
     # Concatenate all data for the extract field
     if extract_field.endswith('_spikes'):
-        extracted_data = get_rates_full_session(df, spike_field=extract_field, std=0.05)
+        extracted_data = get_rates_full_session(df, spike_field=extract_field, std=0.05, sqrt_transform=sqrt_transform)
     else:
         extracted_data = np.vstack(df[extract_field])
 
