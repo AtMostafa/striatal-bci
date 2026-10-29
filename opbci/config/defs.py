@@ -18,7 +18,7 @@ output_dims = 3
 mini_session_min = 15  # min: window length at each end of a session (within-session drift)
 
 FR_TASKS = {"str": "str-fr-bci", "m1": "m1-fr-bci"}
-FR_FILTER = dict(has_feedback=True, spikeglx_crashed=False, good_lickometer=True, is_bad=False)
+FR_FILTER = dict(has_feedback=True, spikeglx_crashed=False, good_lickometer=True, is_bad=False, is_control=False)
 
 
 def get_fr_sessions(profile, area=None, **filters) -> tuple[list[str], dict[str, list[str]]]:
