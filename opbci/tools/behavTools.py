@@ -294,3 +294,18 @@ def prelick_score(session, win=0.5, band_percentile=90, n_iter=1000, n_repeats=1
 
     score = np.nansum(np.clip(p_licks - upper_bound, 0, None)) / upper_bound
     return score, p_licks, timepoints, upper_bound, p_rand
+
+
+def prelick_score_df(df0: pd.DataFrame, win=0.5, band_percentile=90, n_iter=1000, n_repeats=1000):
+    """Anticipatory-lick ("prelick") score on an already-preprocessed trial DataFrame.
+
+    Same score as `prelick_score`, but takes a DataFrame (the output of
+    `pyalTools.preprocess_general`, or a subset of it such as the trials inside a
+    time window of the session) instead of a session, and is not disk-cached.
+    """
+    p_licks, timepoints = p_lick_before_cm(df0, min_time=1, max_time=0, win=win)
+    p_rand = p_lick_rand_session(df0, win=win, n_iter=n_iter, n_repeats=n_repeats)
+    upper_bound = np.percentile(p_rand, band_percentile)
+
+    score = np.nansum(np.clip(p_licks - upper_bound, 0, None)) / upper_bound
+    return score, p_licks, timepoints, upper_bound, p_rand
