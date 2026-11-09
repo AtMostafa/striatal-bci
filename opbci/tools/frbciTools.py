@@ -469,6 +469,172 @@ def decode_bci_rate_score(df, input_field='notbci_pca', target_field='bci_rate',
     return float(scores.mean())
 
 
+def column_scores(y_true, y_pred, scoring='pearson') -> np.ndarray:
+    """Score every column of `y_pred` against the same column of `y_true`, both `(n, k)`:
+    'pearson' (Pearson r) or 'r2' (coefficient of determination).
+
+    Returns:
+        np.ndarray: `(k,)` scores.
+    """
+    true_dev = y_true - y_true.mean(axis=0)
+    if scoring == 'pearson':
+        pred_dev = y_pred - y_pred.mean(axis=0)
+        return np.sum(true_dev * pred_dev, axis=0) / np.sqrt(
+            np.sum(true_dev ** 2, axis=0) * np.sum(pred_dev ** 2, axis=0))
+    if scoring == 'r2':
+        return 1 - np.sum((y_true - y_pred) ** 2, axis=0) / np.sum(true_dev ** 2, axis=0)
+    raise ValueError(f"scoring must be 'pearson' or 'r2', not {scoring!r}")
+
+
+def unit_decoding_scores(unit_trials, target_trials, model='linear', n_hist=10, n_splits=10, n_null=100,
+                         shuffle_groups=None, min_shift=1000, seg_len=300, scoring='pearson', rng=None,
+                         **lstm_kwargs) -> tuple[np.ndarray, np.ndarray]:
+    """Decode a 1-D target from every unit **on its own**, with a local circular-shift null.
+
+    Each unit gets its own decoder, cross-validated over contiguous folds of trials (unshuffled
+    `KFold`, as in `decode_bci_rate_score`). Trials may differ in length (e.g. trial start to cursor
+    match). For the null, the trials sharing a `shuffle_groups` label (e.g. the same 5-min stretch of
+    the session) are concatenated and their target is circularly shifted by a random offset of at
+    least `min_shift` bins (`n_null` shifts, shared by all units). The null keeps the slow drift that a
+    unit and the target share within a group, and breaks their moment-to-moment covariation. A group
+    shorter than `2 * min_shift` bins keeps its own target in the null, which is conservative.
+
+    Args:
+        unit_trials (list[np.ndarray]): `(T_i, n_units)` rates, one per trial, in time order.
+        target_trials (list[np.ndarray]): `(T_i,)` target, one per trial.
+        model (str): 'linear' — OLS on the unit's rate with `n_hist` bins of history
+            (`dataTools.add_history`; rates are centred first, so the history of a trial's first
+            bins is padded with the unit's mean rate), solved exactly from per-fold sufficient
+            statistics, so every target column is scored without building predictions; 'lstm' — a small LSTM per unit
+            (`lstm.GroupedLSTM`) fed the raw rate, on trials cut into `seg_len`-bin segments.
+            `lstm_kwargs` go to `GroupedLSTM`.
+        n_splits (int): contiguous CV folds over trials.
+        n_null (int): number of circular shifts.
+        shuffle_groups (np.ndarray | None): `(n_trials,)` labels; `None` shifts across the whole session.
+        min_shift (int): smallest shift, in bins.
+        scoring (str): 'pearson' or 'r2' (see `column_scores`), averaged over folds.
+        rng: random generator for the shifts; `params.rng` by default.
+
+    Returns:
+        np.ndarray: `(n_units,)` observed CV scores.
+        np.ndarray: `(n_units, n_null)` CV scores against the shifted targets.
+    """
+    from .. import params
+    rng = params.rng if rng is None else rng
+    n_trials, n_units = len(target_trials), unit_trials[0].shape[1]
+    lengths = np.array([len(target) for target in target_trials])
+    bounds = np.concatenate([[0], np.cumsum(lengths)])
+    target = np.concatenate(target_trials).astype(float)
+
+    # column 0: observed target, then one locally shifted copy per null
+    targets = np.repeat(target[:, None], 1 + n_null, axis=1)
+    shuffle_groups = np.zeros(n_trials) if shuffle_groups is None else np.asarray(shuffle_groups)
+    for label in np.unique(shuffle_groups):
+        group_bins = np.concatenate([np.arange(bounds[trial], bounds[trial + 1])
+                                     for trial in np.flatnonzero(shuffle_groups == label)])
+        if len(group_bins) < 2 * min_shift:
+            continue
+        for col in range(1, 1 + n_null):
+            targets[group_bins, col] = np.roll(target[group_bins], rng.integers(min_shift, len(group_bins) - min_shift + 1))
+
+    trial_folds = [test for _, test in KFold(n_splits=n_splits).split(np.arange(n_trials))]
+    # a unit silent in a test fold gives a constant prediction (Pearson r undefined): it scores 0
+    scores = np.zeros((n_units, 1 + n_null))
+    if model == 'linear':
+        targets -= targets.mean(axis=0)  # centring leaves OLS with an intercept, and both scores, unchanged
+        bin_folds = [slice(bounds[test[0]], bounds[test[-1] + 1]) for test in trial_folds]
+        fold_n = np.array([fold.stop - fold.start for fold in bin_folds])
+        fold_sum = np.stack([targets[fold].sum(axis=0) for fold in bin_folds])          # fold x target
+        fold_sq = np.stack([(targets[fold] ** 2).sum(axis=0) for fold in bin_folds])
+        rates = np.concatenate(unit_trials).astype(float)
+        rates -= rates.mean(axis=0)
+        for unit in range(n_units):
+            features = np.concatenate([dataTools.add_history(rates[start:stop, unit:unit + 1], n_hist)
+                                       for start, stop in zip(bounds[:-1], bounds[1:])])
+            features = np.hstack([features, np.ones((len(features), 1))])
+            gram = np.stack([features[fold].T @ features[fold] for fold in bin_folds])   # fold x f x f
+            cross = np.stack([features[fold].T @ targets[fold] for fold in bin_folds])   # fold x f x target
+            ridge = 1e-8 * np.trace(gram.sum(axis=0)) * np.eye(gram.shape[1])
+            for fold in range(n_splits):
+                beta = np.linalg.solve(gram.sum(axis=0) - gram[fold] + ridge, cross.sum(axis=0) - cross[fold])
+                pred_sum = gram[fold][-1] @ beta                                         # Σ ŷ (last column is ones)
+                pred_sq = np.sum(beta * (gram[fold] @ beta), axis=0)                     # Σ ŷ²
+                pred_true = np.sum(beta * cross[fold], axis=0)                           # Σ ŷ y
+                var_true = fold_sq[fold] - fold_sum[fold] ** 2 / fold_n[fold]
+                if scoring == 'pearson':
+                    var_pred = pred_sq - pred_sum ** 2 / fold_n[fold]
+                    cov = pred_true - pred_sum * fold_sum[fold] / fold_n[fold]
+                    with np.errstate(divide='ignore', invalid='ignore'):
+                        fold_score = cov / np.sqrt(var_true * var_pred)
+                    fold_score[var_pred <= 1e-12 * var_true] = np.nan
+                elif scoring == 'r2':
+                    fold_score = 1 - (fold_sq[fold] - 2 * pred_true + pred_sq) / var_true
+                else:
+                    raise ValueError(f"scoring must be 'pearson' or 'r2', not {scoring!r}")
+                scores[unit] += np.nan_to_num(fold_score)
+    elif model == 'lstm':
+        from .lstm import GroupedLSTM
+        # cut every trial into seg_len-bin segments; the last one is padded (zero rate, NaN target)
+        seg_rates, seg_targets, seg_trial = [], [], []
+        for trial, (start, stop) in enumerate(zip(bounds[:-1], bounds[1:])):
+            for seg_start in range(start, stop, seg_len):
+                n_valid = min(seg_len, stop - seg_start)
+                rate_seg = np.zeros((seg_len, n_units))
+                target_seg = np.full((seg_len, 1 + n_null), np.nan)
+                rate_seg[:n_valid] = unit_trials[trial][seg_start - start:seg_start - start + n_valid]
+                target_seg[:n_valid] = targets[seg_start:seg_start + n_valid]
+                seg_rates.append(rate_seg)
+                seg_targets.append(target_seg)
+                seg_trial.append(trial)
+        unit_input = np.stack(seg_rates).transpose(2, 0, 1).astype(np.float32)        # unit x segment x time
+        target_input = np.stack(seg_targets).transpose(2, 0, 1).astype(np.float32)    # target x segment x time
+        seg_trial = np.array(seg_trial)
+        for test_trials in trial_folds:
+            test = np.isin(seg_trial, test_trials)
+            decoder = GroupedLSTM(**lstm_kwargs).fit(unit_input[:, ~test], target_input[:, ~test])
+            pred = decoder.predict(unit_input[:, test])                                # unit x target x segment x time
+            valid = ~np.isnan(target_input[0, test])
+            true_flat = target_input[:, test][:, valid].T                              # bin x target
+            for unit in range(n_units):
+                scores[unit] += np.nan_to_num(column_scores(true_flat, pred[unit][:, valid].T, scoring))
+    else:
+        raise ValueError(f"model must be 'linear' or 'lstm', not {model!r}")
+
+    scores /= n_splits
+    return scores[:, 0], scores[:, 1:]
+
+
+def good_predictors(obs, null, alpha=0.001) -> tuple[np.ndarray, np.ndarray, float]:
+    """Units whose decoding score beats their own trial-shuffle null (`unit_decoding_scores`).
+
+    Units differ in their null level (a unit locked to the shared time course scores well even
+    on shuffled targets), so each score is first z-scored against that unit's own null. Each null
+    sample is z-scored the same way, leaving itself out of the mean and SD. The null z's of all
+    units are then pooled, and a unit is a good predictor when its z exceeds the `1 - alpha`
+    quantile of that pool. Use tens of shuffles per unit: with ~10 the leave-one-out z's have
+    heavy tails and the threshold inflates (≈ 6.8 with 10 shuffles vs ≈ 4.4 with 50 on one session).
+
+    Args:
+        obs (np.ndarray): `(n_units,)` observed scores.
+        null (np.ndarray): `(n_units, n_null)` null scores, `n_null >= 3`.
+        alpha (float): false-positive rate per unit.
+
+    Returns:
+        np.ndarray: `(n_units,)` boolean mask of good predictors.
+        np.ndarray: `(n_units,)` z-scored observed scores.
+        float: z threshold.
+    """
+    n_null = null.shape[1]
+    z_obs = (obs - null.mean(axis=1)) / (null.std(axis=1, ddof=1) + 1e-12)
+    # leave-one-out mean and SD of the other n_null - 1 null samples
+    loo_mean = (null.sum(axis=1, keepdims=True) - null) / (n_null - 1)
+    loo_sq = ((null ** 2).sum(axis=1, keepdims=True) - null ** 2) / (n_null - 1)
+    loo_std = np.sqrt(np.clip(loo_sq - loo_mean ** 2, 0, None) * (n_null - 1) / (n_null - 2))
+    z_null = (null - loo_mean) / (loo_std + 1e-12)
+    threshold = float(np.quantile(z_null, 1 - alpha))
+    return z_obs > threshold, z_obs, threshold
+
+
 def cm_fr_change(df, area, only_rewarded=True, change_type='perc_change') -> np.ndarray:
     """Per-trial, per-unit firing-rate change at cursor match, relative to the session mean.
     Same definition as `cm_change` in `analysis/ce/ce-fr-tuning.ipynb`, for one area:
@@ -731,3 +897,4 @@ def early_window_forecast_features(session: dataTools.bci_session, window_min=15
         )
     except Exception as e:
         return (None, str(e), session.session)
+
