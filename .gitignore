@@ -135,6 +135,6 @@ rnn/__pycache__/
 rnn/data/
 data/
 
-# opbci/config/opbci-profile.xlsx
-.claude/**/out/
 opbci/config/opbci-profile.xlsx
+.claude/**/out/
+
