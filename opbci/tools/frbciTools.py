@@ -128,6 +128,25 @@ def get_bci_area(df, bci_chs):
     return bci_area
 
 
+def reward_cm_rates(df) -> dict:
+    """Reward and cursor-match counts and per-minute rates of a preprocessed FR session.
+
+    Args:
+        df: DataFrame from `frbci_preprocess` (rewards / cursor matches counted on its trials).
+
+    Returns:
+        dict with `n_rewards`, `n_cursor_matches`, `session_min`, `reward_rate`, `cm_rate`.
+        `session_min` is the realised (post-trim) span, first trial start to last trial end.
+    """
+    n_rewards = int(df['reward'].sum())
+    n_cursor_matches = int(df['idx_cursor_match'].map(len).gt(0).sum())
+    session_min = float((df['idx_trial_end'].max() - df['idx_trial_start'].min() + 1)
+                        * df['bin_size'].iloc[0] / 60)
+    return dict(n_rewards=n_rewards, n_cursor_matches=n_cursor_matches,
+                session_min=session_min, reward_rate=n_rewards / session_min,
+                cm_rate=n_cursor_matches / session_min)
+
+
 def get_fr_threshold(session) -> tuple[np.ndarray, np.ndarray]:
     """Return the adaptive firing-rate threshold of an FR-BCI session as a step profile.
 
