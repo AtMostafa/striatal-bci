@@ -263,7 +263,7 @@ def get_area_limits(df):
     return mop_edge_neuron, cp_edge_neuron
 
 
-def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000):
+def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000, rng=None):
     """Firing-rate ramping score of whatever trials `df` holds (a whole session, or a
     time window of one): where the best-ramping BCI-channel unit (highest mean
     within-block rank across blocks) falls, as a percentile, among the best units of
@@ -275,6 +275,9 @@ def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000):
         bci_neurons (np.ndarray): indices of BCI units in `combined_rates`.
         th_times (np.ndarray): session times (s) of the adaptive threshold updates.
         n_iter (int): number of null draws.
+        rng: random generator for the null draws; the shared `defs.rng` by default. Pass a
+            per-session generator when calling from parallel workers, whose `defs.rng`
+            state depends on which sessions each worker happened to run before.
 
     Returns:
         tuple: (score, bci_score, null_scores, bci_neurons).
@@ -314,6 +317,7 @@ def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000):
         best-performing unit, judged by its average rank across blocks)."""
         return block_ranks[:, neuron_idx].mean(axis=0).max()
 
+    rng = defs.rng if rng is None else rng
     bin_size = df['bin_size'].iloc[0]
     rates = np.concatenate(df['combined_rates'])  # (n_bins, n_units) -- all units
     n_units = rates.shape[1]
@@ -338,7 +342,7 @@ def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000):
     max_start = len(non_bci_by_channel) - n_bci
     null_scores = np.array([
         _group_score(block_ranks, non_bci_by_channel[start:start + n_bci])
-        for start in defs.rng.integers(0, max_start + 1, size=n_iter)
+        for start in rng.integers(0, max_start + 1, size=n_iter)
     ])
 
     score = np.mean(null_scores < bci_score)
@@ -363,7 +367,7 @@ def fr_ramping_score(session, n_iter=1000):
     return fr_ramping_score_df(df, bci_neurons, th_times, n_iter)
 
 
-def manifold_score_df(df, bci_chs, unit_metric, n_iter=1000):
+def manifold_score_df(df, bci_chs, unit_metric, n_iter=1000, rng=None):
     """
     Score for how much BCI-channel units contribute to the BCI-area PCA manifold, over
     whatever trials `df` holds (a whole session, or a time window of one). Comparable
@@ -377,10 +381,13 @@ def manifold_score_df(df, bci_chs, unit_metric, n_iter=1000):
         unit_metric: per-unit metric with signature `(pca, X) -> (n_units,)`, e.g.
             `latents.unit_pca_contribution` or `latents.unit_pca_r2`.
         n_iter (int): number of null draws.
+        rng: random generator for the null draws; the shared `defs.rng` by default (see
+            `fr_ramping_score_df`).
 
     Returns:
         tuple: (score, bci_score, null_scores, bci_neurons, bci_area).
     """
+    rng = defs.rng if rng is None else rng
     bci_area = get_bci_area(df, bci_chs)
     rates = np.concatenate(df[bci_area + '_rates'])
     area_chs = df[bci_area + '_unit_guide'][0][:, 0]
@@ -401,7 +408,7 @@ def manifold_score_df(df, bci_chs, unit_metric, n_iter=1000):
     max_start = len(non_bci_by_channel) - n_bci
     null_scores = np.array([
         ranks[non_bci_by_channel[start:start + n_bci]].max()
-        for start in defs.rng.integers(0, max_start + 1, size=n_iter)
+        for start in rng.integers(0, max_start + 1, size=n_iter)
     ])
 
     score = np.mean(null_scores < bci_score)
@@ -918,6 +925,48 @@ def early_window_forecast_features(session: dataTools.bci_session, window_min=15
         return (None, str(e), session.session)
 
 
+def pre_cm_stereotypy(df, field='notbci_pca', n_trials=10, n_repeats=100, win_s=1.0,
+                      rng=None) -> tuple[float, int]:
+    """Stereotypy of the pre-cursor-match trajectories of `field`, over whatever trials `df`
+    holds (a whole session, or a time window of one), as in `mo-bcifr-stereotypy.ipynb`.
+
+    Each non-catch trial whose first cursor match comes at least `win_s` into the trial
+    contributes its last `win_s` before CM, flattened to a (time x features) vector.
+    Stereotypy is the mean pairwise Pearson r among `n_trials` such vectors, averaged over
+    `n_repeats` random subsets drawn without replacement (a matched trial count keeps
+    sessions / windows with different CM counts comparable).
+
+    Args:
+        df: `frbci_preprocess` DataFrame (needs `catch`, `idx_cursor_match` and `field`).
+        field (str): time-varying field to take the trajectories from.
+        n_trials (int): trials per subset.
+        n_repeats (int): number of random subsets.
+        win_s (float): pre-CM window length, in seconds.
+        rng: random generator for the subsets; the shared `defs.rng` by default.
+
+    Returns:
+        tuple: (stereotypy, n_pre_cm). `stereotypy` is NaN when fewer than `n_trials`
+        pre-CM trials are available.
+    """
+    rng = defs.rng if rng is None else rng
+    win = int(win_s / df['bin_size'].iloc[0])
+    noncatch = df[~df['catch']]
+    trajectories = [trial[cm[0] - win:cm[0]].reshape(-1)
+                    for trial, cm in zip(noncatch[field], noncatch['idx_cursor_match'])
+                    if len(cm) > 0 and cm[0] >= win]
+    n_pre_cm = len(trajectories)
+    if n_pre_cm < n_trials:
+        return np.nan, n_pre_cm
+
+    trajectories = np.stack(trajectories)
+    upper = np.triu_indices(n_trials, k=1)
+    stereotypy = float(np.mean([
+        np.corrcoef(trajectories[rng.choice(n_pre_cm, n_trials, replace=False)])[upper].mean()
+        for _ in range(n_repeats)
+    ]))
+    return stereotypy, n_pre_cm
+
+
 def early_window_cm_features(session: dataTools.bci_session, window_min=10, n_pca=10,
                              n_factors=10, n_trials=10, n_repeats=100, seed=0) -> dict:
     """Per-session predictors of cursor-match (CM) rate, computed ONLY from the first
@@ -966,22 +1015,8 @@ def early_window_cm_features(session: dataTools.bci_session, window_min=10, n_pc
     early_df = pyal.dim_reduce(early_df, PCA(n_pca, svd_solver='full'), 'notbci_rates', 'notbci_pca')
 
     # --- stereotypy of the 1 s pre-CM notbci_pca trajectories (non-catch trials) ---
-    win = int(1 / bin_size)
-    noncatch = early_df[~early_df['catch']]
-    trajectories = [trial[cm[0] - win:cm[0]].reshape(-1)
-                    for trial, cm in zip(noncatch['notbci_pca'], noncatch['idx_cursor_match'])
-                    if len(cm) > 0 and cm[0] >= win]
-    n_pre_cm = len(trajectories)
-    if n_pre_cm >= n_trials:
-        trajectories = np.stack(trajectories)
-        rng = np.random.default_rng(seed)
-        upper = np.triu_indices(n_trials, k=1)
-        stereotypy = float(np.mean([
-            np.corrcoef(trajectories[rng.choice(n_pre_cm, n_trials, replace=False)])[upper].mean()
-            for _ in range(n_repeats)
-        ]))
-    else:
-        stereotypy = np.nan
+    stereotypy, n_pre_cm = pre_cm_stereotypy(early_df, n_trials=n_trials, n_repeats=n_repeats,
+                                             rng=np.random.default_rng(seed))
 
     # --- dimensionality of the non-BCI population: PR and FA % shared ---
     notbci = np.concatenate(early_df['notbci_rates'].to_numpy())
