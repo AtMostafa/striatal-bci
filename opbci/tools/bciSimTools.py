@@ -1,9 +1,10 @@
 "Tools to simulate bci processes on log data or on spike-sorted pyaldata"
 
 import numpy as np
+import pandas as pd
 from sklearn.decomposition import PCA
 from scipy.ndimage import gaussian_filter1d
-from scipy import signal
+from scipy import signal, stats
 from . import dataTools, similarity
 
 
@@ -673,3 +674,272 @@ def synth_spectrum_latents(n_samples, eigenvalues, gaussian_sigma=1.5, rng=None)
     whitener = eigvec @ np.diag(1 / np.sqrt(np.maximum(eigval, 1e-12))) @ eigvec.T
 
     return smoothed @ whitener * np.sqrt(eigenvalues)
+
+# --------------------------------------------------------------------------------------
+# FR-BCI replay: adaptive threshold + hold-to-reward rule, shared by BCI and decoys
+# --------------------------------------------------------------------------------------
+
+def online_weights(n_channels, sigma=1.5):
+    """
+    Gaussian weights across the BCI channels, as the online FR-BCI applies them to one bin of
+    spike counts to obtain the rate that drives the cursor. They sum to 1.
+    """
+    offsets = np.arange(n_channels) - (n_channels - 1) / 2
+    weights = np.exp(-0.5 * (offsets / sigma) ** 2)
+
+    return weights / weights.sum()
+
+
+def channel_counts(unit_counts, unit_channels, channels):
+    """
+    Pool sorted-unit spike counts into per-channel counts, using each unit's channel.
+
+    INPUTS:
+    unit_counts(np.array): TxU spike counts
+    unit_channels(np.array): (U,) channel of each unit (first column of `*_unit_guide`)
+    channels(np.array): (C,) channels to return; a channel without units is all zeros
+
+    OUTPUT:
+    counts(np.array): TxC counts
+    """
+    onehot = (np.asarray(unit_channels)[:, None] == np.asarray(channels)[None, :]).astype(float)
+
+    return unit_counts @ onehot
+
+
+def block_thresholds(signal, update_bins, window=3000, percentile=99, reference=None):
+    """
+    Adaptive threshold: at every update bin, take the last `window` bins, discard those above
+    the `percentile`-th percentile and set the threshold to the same percentile of the rest.
+
+    INPUTS:
+    signal(np.array): (T,) the rate being thresholded
+    update_bins(np.array): bins from which each new threshold applies
+    window(int): bins of history used at each update (3000 = 5 min of 100 ms bins)
+    percentile(float): used both for outlier removal and for the threshold
+    reference(np.array): (T,) rate the threshold is computed on, if it differs from `signal`
+    (online, the threshold uses the plain channel mean and the cursor the weighted one)
+
+    OUTPUT:
+    thresholds(np.array): (T,) threshold in force at each bin. NaN before the first update and
+    after any update with less than half a window of history.
+    """
+    history = np.asarray(signal if reference is None else reference, dtype=float)
+    thresholds = np.full(len(history), np.nan)
+    for update in np.asarray(update_bins, dtype=int):
+        if not 0 <= update < len(history):
+            continue
+        recent = history[max(0, update - window):update]
+        if len(recent) < window // 2:
+            thresholds[update:] = np.nan
+            continue
+        kept = recent[recent <= np.percentile(recent, percentile)]
+        thresholds[update:] = np.percentile(kept, percentile)
+
+    return thresholds
+
+
+def hold_rewards(above, hold_bins=2, lockout_bins=100, engaged=None):
+    """
+    Hold-to-reward rule: `hold_bins` consecutive bins above threshold give a reward, followed
+    by `lockout_bins` bins in which the decoder is disengaged.
+
+    INPUTS:
+    above(np.array of bool): (T,) the cursor is at the target
+    hold_bins(int): consecutive bins needed
+    lockout_bins(int): bins ignored after each reward
+    engaged(np.array of bool): (T,) bins in which the task allowed a reward at all (e.g. the
+    animal's real inter-trial intervals are False). None = always.
+
+    OUTPUT:
+    reward_bins(np.array of int): bin that completed each hold
+    active(np.array of bool): (T,) engaged and outside this signal's own lockouts
+    """
+    above = np.asarray(above, dtype=bool)
+    engaged = np.ones(len(above), dtype=bool) if engaged is None else np.asarray(engaged, dtype=bool)
+    active = engaged.copy()
+
+    reward_bins = []
+    run_length, previous, free_from = 0, -2, 0
+    for idx in np.flatnonzero(above & engaged):
+        if idx < free_from:
+            continue
+        run_length = run_length + 1 if idx == previous + 1 else 1
+        previous = idx
+        if run_length >= hold_bins:
+            reward_bins.append(idx)
+            free_from = idx + 1 + lockout_bins
+            active[idx + 1:free_from] = False
+            run_length = 0
+
+    return np.array(reward_bins, dtype=int), active
+
+
+def simulate_bci(signal, threshold_rule, reward_rule, target_fraction=0.995):
+    """
+    Replay the FR-BCI on any rate trace, so that the BCI channels and decoys are treated
+    identically.
+
+    INPUTS:
+    signal(np.array): (T,) rate driving the cursor
+    threshold_rule(callable): signal -> (T,) thresholds, e.g.
+    `partial(block_thresholds, update_bins=...)`
+    reward_rule(callable): above -> (reward_bins, active), e.g.
+    `partial(hold_rewards, hold_bins=2, lockout_bins=100, engaged=...)`
+    target_fraction(float): the cursor is `round(signal / threshold * 100)` and the target is
+    100, so it is reached from 0.995 of the threshold
+
+    OUTPUT:
+    thresholds(np.array): (T,) threshold in force
+    reward_bins(np.array of int): simulated rewards
+    active(np.array of bool): (T,) bins counting towards rates (engaged, outside own lockouts,
+    threshold defined)
+    """
+    thresholds = np.asarray(threshold_rule(signal), dtype=float)
+    defined = np.isfinite(thresholds) & (thresholds > 0)
+    above = defined & (signal >= target_fraction * np.where(defined, thresholds, np.inf))
+    reward_bins, active = reward_rule(above)
+
+    return thresholds, reward_bins, active & defined
+
+
+def block_counts(reward_bins, above, active, edges):
+    """
+    Rewards, threshold crossings and active bins inside each segment [edges[i], edges[i+1]).
+    A crossing is the onset of a run of active above-threshold bins.
+
+    OUTPUT:
+    rewards, crossings, active_bins (np.array): one value per segment
+    """
+    valid = np.asarray(above, dtype=bool) & active
+    onsets = np.flatnonzero(valid & ~np.r_[False, valid[:-1]])
+    edges = np.asarray(edges, dtype=int)
+
+    rewards = np.diff(np.searchsorted(np.sort(reward_bins), edges))
+    crossings = np.diff(np.searchsorted(onsets, edges))
+    active_bins = np.diff(np.r_[0, np.cumsum(active)][edges])
+
+    return rewards, crossings, active_bins
+
+
+def window_mask(times, starts, duration):
+    "True for the `times` that fall inside any window [start, start + duration)"
+    inside = np.zeros(len(times), dtype=bool)
+    for start in starts:
+        inside[np.searchsorted(times, start):np.searchsorted(times, start + duration)] = True
+
+    return inside
+
+
+def cursor_rewards(event_times, event_values, lockout_s, hold_s=0.2, latency_s=0.01):
+    """
+    The pyControl reward rule applied to the cursor updates pyControl received: the cursor
+    reaching 100 starts a `hold_s` timer, which any new cursor value cancels. Updates are only
+    sent when the value changes. `latency_s` is the grace given to an update that is queued
+    when the timer expires.
+
+    OUTPUT: np.array of reward times (s)
+    """
+    times, values = np.asarray(event_times), np.asarray(event_values)
+    until_next = np.r_[np.diff(times), np.inf]
+
+    reward_times = []
+    free_from = -np.inf
+    for start in times[(values == 100) & (until_next >= hold_s + latency_s)]:
+        if start >= free_from:
+            reward_times.append(start + hold_s)
+            free_from = start + hold_s + lockout_s
+
+    return np.array(reward_times)
+
+
+def match_events(reference, detected, tolerance=0.3):
+    """
+    Fraction of `reference` events with a `detected` event within `tolerance` (recall), and
+    the reverse (precision). Both NaN-safe for empty inputs.
+    """
+    def covered(events, others):
+        if len(events) == 0:
+            return np.nan
+        if len(others) == 0:
+            return 0.0
+        gaps = np.abs(np.asarray(events)[:, None] - np.asarray(others)[None, :])
+        return float(np.mean(gaps.min(axis=1) <= tolerance))
+
+    return covered(reference, detected), covered(detected, reference)
+
+
+def log_offset(reward_times, target_times, lead=0.23, search=30.0, step=0.01, tolerance=0.05):
+    """
+    Clock offset between the BCI logs and pyaldata, from the fact that every real reward
+    follows a cursor value of 100 by `lead` seconds.
+
+    INPUTS:
+    reward_times(np.array): reward times on the pyaldata clock
+    target_times(np.array): sorted log times at which the cursor was 100
+
+    OUTPUT:
+    offset(float): seconds to subtract from log times to get pyaldata times
+    matched(float): fraction of rewards explained at that offset
+    """
+    offsets = np.arange(-search, search + step, step)
+    centres = np.asarray(reward_times)[None, :] - lead + offsets[:, None]
+    hits = (np.searchsorted(target_times, centres + tolerance)
+            > np.searchsorted(target_times, centres - tolerance))
+    matched = hits.mean(axis=1)
+    best = offsets[matched >= matched.max() - 1e-9]
+
+    return float(best[np.argmin(np.abs(best - np.median(best)))]), float(matched.max())
+
+
+def group_slopes(table, xcol, ycol, by, min_points=4):
+    """
+    Least-squares slope of `ycol` on `xcol` within every group of the `by` columns. Groups with
+    fewer than `min_points` finite points are skipped.
+
+    OUTPUT: DataFrame with the `by` columns, `slope` and `n`
+    """
+    clean = table.replace([np.inf, -np.inf], np.nan).dropna(subset=[xcol, ycol])
+    rows = [dict(zip(by, keys)) | {'slope': np.polyfit(group[xcol], group[ycol], 1)[0], 'n': len(group)}
+            for keys, group in clean.groupby(by) if len(group) >= min_points and group[xcol].nunique() > 1]
+
+    return pd.DataFrame(rows, columns=[*by, 'slope', 'n'])
+
+
+def test_areas(slopes, label, by=(), areas=('DLS', 'M1'), n_resamples=20000, seed=54321):
+    """
+    Permutation tests on one value per session: a sign-flip test of the mean against zero in
+    each area, and a label permutation test of the difference between the two areas. Run once
+    with sessions as the unit and once on animal means, since sessions of an animal are not
+    independent.
+
+    INPUTS:
+    slopes(pandas dataframe): columns `area`, `animal`, `slope` and the `by` columns
+    label(str): name of the measure, copied into the output
+    by(tuple): columns to test separately
+
+    OUTPUT: DataFrame with one row per group and unit
+    """
+    def mean_gap(first, second, axis):
+        return np.mean(first, axis=axis) - np.mean(second, axis=axis)
+
+    rows = []
+    groups = slopes.groupby(list(by)) if by else [((), slopes)]
+    for keys, group in groups:
+        for unit in ('session', 'animal'):
+            values = (group if unit == 'session'
+                      else group.groupby(['area', 'animal'], as_index=False)['slope'].mean())
+            split = [values.loc[values['area'] == area, 'slope'].dropna().to_numpy() for area in areas]
+            row = dict(zip(by, keys)) | {'measure': label, 'unit': unit}
+            for area, data in zip(areas, split):
+                row[f'n_{area}'] = len(data)
+                row[f'mean_{area}'] = data.mean() if len(data) else np.nan
+                row[f'p_{area}'] = stats.permutation_test(
+                    (data,), np.mean, permutation_type='samples', n_resamples=n_resamples,
+                    rng=np.random.default_rng(seed)).pvalue if len(data) > 1 else np.nan
+            row['p_between'] = stats.permutation_test(
+                tuple(split), mean_gap, permutation_type='independent', n_resamples=n_resamples,
+                rng=np.random.default_rng(seed)).pvalue if min(map(len, split)) > 1 else np.nan
+            rows.append(row)
+
+    return pd.DataFrame(rows)
