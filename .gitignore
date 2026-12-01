@@ -137,4 +137,5 @@ data/
 
 opbci/config/opbci-profile.xlsx
 .claude/**/out/
+.agents/**/out/
 
