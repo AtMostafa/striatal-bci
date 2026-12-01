@@ -15,7 +15,8 @@ from .tools import (
     bciSimTools,
     frbciTools,
     latents,
-    subspaces
+    subspaces,
+    perfTools
 )
 from .tools.cacheTools import session_cache
 
@@ -37,6 +38,7 @@ __all__ = [
     "frbciTools",
     "latents",
     "subspaces",
+    "perfTools",
     "session_cache"
 ]
 
