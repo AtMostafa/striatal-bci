@@ -5,6 +5,7 @@ import datetime
 import numpy as np
 import pandas as pd
 import pyaldata as pyal
+from scipy.stats import binomtest
 from sklearn.decomposition import PCA
 from typing import Callable
 from . import logTools, fileTools, pyalTools
@@ -309,3 +310,148 @@ def prelick_score_df(df0: pd.DataFrame, win=0.5, band_percentile=90, n_iter=1000
 
     score = np.nansum(np.clip(p_licks - upper_bound, 0, None)) / upper_bound
     return score, p_licks, timepoints, upper_bound, p_rand
+
+@session_cache
+def catch_trial_score(session, catch_win_s=5.0, n_iter=10_000, n_grid=101, min_catch=1) -> dict:
+    """Catch-trial licking score of one FR-BCI session (disk-cached): how much more (or less)
+    likely the animal is to lick during a held catch-reward window and trigger a catch reward
+    than during a random working (non-ITI) window of the same length.
+
+    The scalar session score is ``score = p_obs - p_chance``, where:
+      - ``p_obs = n_trig / n_catch`` is the fraction of held catch-reward windows
+        (``catch == True`` and non-empty ``idx_catch_reward``) in which the animal licked
+        within ``catch_win_s`` seconds and triggered a catch reward;
+      - ``p_chance`` is the exact fraction of all ``catch_win_s`` windows lying entirely inside
+        working (non-ITI) time that contain at least one lick. Working time comprises every
+        non-rewarded trial plus the pre-reward portion of normal rewarded and catch-reward
+        trials, excluding post-reward ITIs where water consumption inflates lick rate.
+
+    Built on ``pyalTools.convert_pyal_to_trial_df(session.pyal)``, which applies the profile
+    ``start_s`` / ``end_s`` trim while retaining short (< 1 s) trials so the bin timeline has
+    no gaps. The null draws use ``params.rng``. The whole computation lives in this function so the cache
+    (which hashes this function's source) invalidates automatically on any edit.
+
+    Args:
+        session (dataTools.bci_session): FR-BCI session.
+        catch_win_s (float): catch-reward response window length in seconds (default 5.0).
+        n_iter (int): random-window draws for the per-session chance null (default 10_000).
+        n_grid (int): number of evenly spaced points in ``[0, catch_win_s]`` for cumulative
+            first-lick curves (default 101).
+        min_catch (int): minimum number of catch-reward trials required (default 1).
+
+    Raises:
+        ValueError: fewer than ``min_catch`` catch-reward trials or no valid non-ITI windows.
+
+    Returns:
+        dict: session metadata (``session``, ``animal``, ``bci_area``), counts
+        (``n_catch_cm``, ``n_catch``, ``n_trig``), probabilities and scalar score
+        (``p_obs``, ``p_chance``, ``p_chance_all``, ``score``), significance
+        (``null_counts``, ``p_more``, ``p_less``, ``p_binom``), latencies and cumulative
+        curves (``time_grid``, ``cum_obs``, ``cum_chance``, ``latencies``, ``med_lat``),
+        and diagnostic lick rates (``rate_noniti``, ``rate_iti``).
+    """
+    df_trial = pyalTools.convert_pyal_to_trial_df(session.pyal)
+    bin_size = float(df_trial['bin_size'].iloc[0])
+    win_bins = int(round(catch_win_s / bin_size))
+
+    first_bin = int(df_trial['idx_trial_start'].min())
+    last_bin = int(df_trial['idx_trial_end'].max())
+    n_bins = last_bin - first_bin + 1
+
+    lick_vec = np.zeros(n_bins, dtype=bool)
+    non_iti = np.zeros(n_bins, dtype=bool)
+    has_crew = 'idx_catch_reward' in df_trial.columns
+    has_rnum = 'idx_reward_number' in df_trial.columns
+
+    n_catch_cm = int(df_trial['catch'].sum())
+    n_catch = 0
+    n_trig = 0
+    latencies = []
+
+    for _, row in df_trial.iterrows():
+        start = int(row['idx_trial_start']) - first_bin
+        length = int(row['trial_length'])
+        end = min(start + length, n_bins)
+        licks = np.asarray(row['idx_lick'], dtype=int)
+        valid_licks = licks[(licks >= 0) & (start + licks < n_bins)]
+        lick_vec[start + valid_licks] = True
+
+        if row['catch'] and has_crew and len(row['idx_catch_reward']) > 0:
+            crew = int(row['idx_catch_reward'][0])
+            non_iti[start:min(start + crew, n_bins)] = True
+            n_catch += 1
+            post_licks = licks[(licks >= crew) & (licks < crew + win_bins)] - crew
+            triggered = (has_rnum and len(row['idx_reward_number']) > 0) or (len(post_licks) > 0)
+            if triggered:
+                n_trig += 1
+                latencies.append(float(post_licks[0] * bin_size) if len(post_licks) > 0 else np.nan)
+            else:
+                latencies.append(np.nan)
+        elif (not row['catch']) and len(row['idx_reward']) > 0:
+            rew = int(row['idx_reward'][0])
+            non_iti[start:min(start + rew, n_bins)] = True
+        else:
+            non_iti[start:end] = True
+
+    if n_catch < min_catch:
+        raise ValueError(f'only {n_catch} catch_reward trials (min_catch={min_catch})')
+
+    cs_lick = np.concatenate([[0], np.cumsum(lick_vec, dtype=int)])
+    cs_noniti = np.concatenate([[0], np.cumsum(non_iti, dtype=int)])
+    valid_starts = np.flatnonzero((cs_noniti[win_bins:] - cs_noniti[:-win_bins]) == win_bins)
+    if valid_starts.size == 0:
+        raise ValueError('no valid non-ITI windows of length catch_win_s')
+
+    has_lick_win = (cs_lick[valid_starts + win_bins] - cs_lick[valid_starts]) > 0
+    p_chance = float(has_lick_win.mean())
+    has_lick_all = (cs_lick[win_bins:] - cs_lick[:-win_bins]) > 0
+    p_chance_all = float(has_lick_all.mean()) if has_lick_all.size > 0 else np.nan
+
+    time_grid = np.linspace(0.0, catch_win_s, n_grid)
+    lick_pos = np.flatnonzero(lick_vec)
+    next_idx = np.searchsorted(lick_pos, valid_starts, side='left')
+    has_next = next_idx < len(lick_pos)
+    next_bins = np.full(len(valid_starts), win_bins + 1, dtype=int)
+    next_bins[has_next] = lick_pos[next_idx[has_next]] - valid_starts[has_next]
+    valid_first_s = np.where(next_bins < win_bins, next_bins * bin_size, np.inf)
+    cum_chance = np.array([np.mean(valid_first_s <= time_pt) for time_pt in time_grid])
+
+    lat_arr = np.asarray(latencies, dtype=float)
+    p_obs = n_trig / n_catch
+    score = p_obs - p_chance
+    cum_obs = np.array([np.mean(np.isfinite(lat_arr) & (lat_arr <= time_pt)) for time_pt in time_grid])
+
+    draw_idx = params.rng.integers(0, len(valid_starts), size=(n_iter, n_catch))
+    null_counts = has_lick_win[draw_idx].sum(axis=1).astype(int)
+    null_probs = null_counts / n_catch
+    p_more = float((1 + np.sum(null_probs >= p_obs)) / (1 + n_iter))
+    p_less = float((1 + np.sum(null_probs <= p_obs)) / (1 + n_iter))
+    p_binom = float(binomtest(n_trig, n_catch, p_chance).pvalue)
+
+    iti_mask = ~non_iti
+    rate_noniti = float(lick_vec[non_iti].sum() / (non_iti.sum() * bin_size)) if non_iti.any() else np.nan
+    rate_iti = float(lick_vec[iti_mask].sum() / (iti_mask.sum() * bin_size)) if iti_mask.any() else np.nan
+
+    return dict(
+        session=session.session,
+        animal=session.animal,
+        bci_area=session.bci_area,
+        n_catch_cm=n_catch_cm,
+        n_catch=n_catch,
+        n_trig=n_trig,
+        p_obs=p_obs,
+        p_chance=p_chance,
+        p_chance_all=p_chance_all,
+        score=score,
+        null_counts=null_counts,
+        p_more=p_more,
+        p_less=p_less,
+        p_binom=p_binom,
+        time_grid=time_grid,
+        cum_obs=cum_obs,
+        cum_chance=cum_chance,
+        latencies=lat_arr[np.isfinite(lat_arr)],
+        med_lat=float(np.nanmedian(lat_arr)) if np.any(np.isfinite(lat_arr)) else np.nan,
+        rate_noniti=rate_noniti,
+        rate_iti=rate_iti,
+    )

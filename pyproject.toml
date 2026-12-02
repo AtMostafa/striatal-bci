@@ -28,6 +28,7 @@ dependencies = [
     "cutensor-cu12>=2.6.0",
     "nvidia-nccl-cu12>=2.30.4",
     "cupy-cuda12x[ctk]>=14,<15",
+    "statsmodels>=0.15.0",
 ]
 
 [tool.setuptools.packages.find]

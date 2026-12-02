@@ -5,7 +5,7 @@ import pyaldata as pyal
 import matplotlib.pyplot as plt
 import pandas as pd
 import scipy.signal
-from sklearn.decomposition import PCA
+from sklearn.decomposition import PCA, FactorAnalysis
 from sklearn.linear_model import RidgeCV
 from sklearn.metrics import get_scorer, make_scorer
 from sklearn.model_selection import KFold, cross_val_score
@@ -263,7 +263,7 @@ def get_area_limits(df):
     return mop_edge_neuron, cp_edge_neuron
 
 
-def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000):
+def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000, rng=None):
     """Firing-rate ramping score of whatever trials `df` holds (a whole session, or a
     time window of one): where the best-ramping BCI-channel unit (highest mean
     within-block rank across blocks) falls, as a percentile, among the best units of
@@ -275,6 +275,9 @@ def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000):
         bci_neurons (np.ndarray): indices of BCI units in `combined_rates`.
         th_times (np.ndarray): session times (s) of the adaptive threshold updates.
         n_iter (int): number of null draws.
+        rng: random generator for the null draws; the shared `defs.rng` by default. Pass a
+            per-session generator when calling from parallel workers, whose `defs.rng`
+            state depends on which sessions each worker happened to run before.
 
     Returns:
         tuple: (score, bci_score, null_scores, bci_neurons).
@@ -314,6 +317,7 @@ def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000):
         best-performing unit, judged by its average rank across blocks)."""
         return block_ranks[:, neuron_idx].mean(axis=0).max()
 
+    rng = defs.rng if rng is None else rng
     bin_size = df['bin_size'].iloc[0]
     rates = np.concatenate(df['combined_rates'])  # (n_bins, n_units) -- all units
     n_units = rates.shape[1]
@@ -338,7 +342,7 @@ def fr_ramping_score_df(df, bci_neurons, th_times, n_iter=1000):
     max_start = len(non_bci_by_channel) - n_bci
     null_scores = np.array([
         _group_score(block_ranks, non_bci_by_channel[start:start + n_bci])
-        for start in defs.rng.integers(0, max_start + 1, size=n_iter)
+        for start in rng.integers(0, max_start + 1, size=n_iter)
     ])
 
     score = np.mean(null_scores < bci_score)
@@ -363,7 +367,7 @@ def fr_ramping_score(session, n_iter=1000):
     return fr_ramping_score_df(df, bci_neurons, th_times, n_iter)
 
 
-def manifold_score_df(df, bci_chs, unit_metric, n_iter=1000):
+def manifold_score_df(df, bci_chs, unit_metric, n_iter=1000, rng=None):
     """
     Score for how much BCI-channel units contribute to the BCI-area PCA manifold, over
     whatever trials `df` holds (a whole session, or a time window of one). Comparable
@@ -377,10 +381,13 @@ def manifold_score_df(df, bci_chs, unit_metric, n_iter=1000):
         unit_metric: per-unit metric with signature `(pca, X) -> (n_units,)`, e.g.
             `latents.unit_pca_contribution` or `latents.unit_pca_r2`.
         n_iter (int): number of null draws.
+        rng: random generator for the null draws; the shared `defs.rng` by default (see
+            `fr_ramping_score_df`).
 
     Returns:
         tuple: (score, bci_score, null_scores, bci_neurons, bci_area).
     """
+    rng = defs.rng if rng is None else rng
     bci_area = get_bci_area(df, bci_chs)
     rates = np.concatenate(df[bci_area + '_rates'])
     area_chs = df[bci_area + '_unit_guide'][0][:, 0]
@@ -401,7 +408,7 @@ def manifold_score_df(df, bci_chs, unit_metric, n_iter=1000):
     max_start = len(non_bci_by_channel) - n_bci
     null_scores = np.array([
         ranks[non_bci_by_channel[start:start + n_bci]].max()
-        for start in defs.rng.integers(0, max_start + 1, size=n_iter)
+        for start in rng.integers(0, max_start + 1, size=n_iter)
     ])
 
     score = np.mean(null_scores < bci_score)
@@ -917,3 +924,139 @@ def early_window_forecast_features(session: dataTools.bci_session, window_min=15
     except Exception as e:
         return (None, str(e), session.session)
 
+
+def pre_cm_stereotypy(df, field='notbci_pca', n_trials=10, n_repeats=100, win_s=1.0,
+                      rng=None) -> tuple[float, int]:
+    """Stereotypy of the pre-cursor-match trajectories of `field`, over whatever trials `df`
+    holds (a whole session, or a time window of one), as in `mo-bcifr-stereotypy.ipynb`.
+
+    Each non-catch trial whose first cursor match comes at least `win_s` into the trial
+    contributes its last `win_s` before CM, flattened to a (time x features) vector.
+    Stereotypy is the mean pairwise Pearson r among `n_trials` such vectors, averaged over
+    `n_repeats` random subsets drawn without replacement (a matched trial count keeps
+    sessions / windows with different CM counts comparable).
+
+    Args:
+        df: `frbci_preprocess` DataFrame (needs `catch`, `idx_cursor_match` and `field`).
+        field (str): time-varying field to take the trajectories from.
+        n_trials (int): trials per subset.
+        n_repeats (int): number of random subsets.
+        win_s (float): pre-CM window length, in seconds.
+        rng: random generator for the subsets; the shared `defs.rng` by default.
+
+    Returns:
+        tuple: (stereotypy, n_pre_cm). `stereotypy` is NaN when fewer than `n_trials`
+        pre-CM trials are available.
+    """
+    rng = defs.rng if rng is None else rng
+    win = int(win_s / df['bin_size'].iloc[0])
+    noncatch = df[~df['catch']]
+    trajectories = [trial[cm[0] - win:cm[0]].reshape(-1)
+                    for trial, cm in zip(noncatch[field], noncatch['idx_cursor_match'])
+                    if len(cm) > 0 and cm[0] >= win]
+    n_pre_cm = len(trajectories)
+    if n_pre_cm < n_trials:
+        return np.nan, n_pre_cm
+
+    trajectories = np.stack(trajectories)
+    upper = np.triu_indices(n_trials, k=1)
+    stereotypy = float(np.mean([
+        np.corrcoef(trajectories[rng.choice(n_pre_cm, n_trials, replace=False)])[upper].mean()
+        for _ in range(n_repeats)
+    ]))
+    return stereotypy, n_pre_cm
+
+
+def early_window_cm_features(session: dataTools.bci_session, window_min=10, n_pca=10,
+                             n_factors=10, n_trials=10, n_repeats=100, seed=0) -> dict:
+    """Per-session predictors of cursor-match (CM) rate, computed ONLY from the first
+    ``window_min`` minutes of an FR-BCI session, plus the whole-session CM-rate target.
+
+    The window is cut on absolute time: trials ending within ``window_min`` minutes of the
+    first trial start. ``notbci_pca`` is refit on the window alone, so no feature sees data
+    from after the window (the PCA stored by `frbci_preprocess` spans the whole session).
+
+    Features (all from the window):
+      - ``intrinsic_corr``: mean |pairwise r| among BCI-channel units (`bci_intrinsic_corr`,
+        as in `mo-fr_inc.ipynb`).
+      - ``stereotypy``: mean pairwise correlation of the 1 s pre-CM ``notbci_pca``
+        trajectories of non-catch trials, averaged over ``n_repeats`` random subsets of
+        ``n_trials`` trials (as in `mo-bcifr-stereotypy.ipynb`). NaN when fewer than
+        ``n_trials`` pre-CM trials are available.
+      - ``decode_r``: whole-trial ``notbci_pca -> bci_rate`` decoding, Pearson r
+        (`decode_bci_rate_score`, Section C of `mo-bcifr-decoding.ipynb`).
+      - ``pr_dim``: participation ratio of a PCA on ``notbci_rates``.
+      - ``shared_frac``: factor analysis (``n_factors``) fit on ``notbci_rates``; mean
+        per-unit shared / (shared + private) sum of squares over the window bins.
+      - ``bci_fr``: mean firing rate (Hz) of the BCI-channel units.
+      - ``prelick``: `behavTools.prelick_score_df` on the window trials (NaN if not finite).
+      - ``early_lick_rate``: licks per minute.
+      - ``early_cm_rate``: CMs per minute. The target also covers the window, so this is
+        a reference baseline, not an independent predictor.
+
+    Target: ``cm_rate`` over the whole (trimmed) session, from `reward_cm_rates`.
+
+    Raises ValueError if the session is shorter than the window or has too few trials.
+    """
+    df = frbci_preprocess(session)
+    bci_chs = session.chmap['BCI']
+    bci_area = get_bci_area(df, bci_chs)
+    bin_size = df['bin_size'].iloc[0]
+    target = reward_cm_rates(df)
+    if target['session_min'] < window_min:
+        raise ValueError(f"session shorter than {window_min} min ({target['session_min']:.1f} min)")
+
+    window_end = df['idx_trial_start'].min() + window_min * 60 / bin_size
+    early_df = df[(df['idx_trial_end'] <= window_end).to_numpy()].reset_index(drop=True)
+    if len(early_df) < 5:
+        raise ValueError(f'only {len(early_df)} trials in the first {window_min} min')
+    early_min = float((early_df['idx_trial_end'].max() - early_df['idx_trial_start'].min() + 1)
+                      * bin_size / 60)
+    early_df = pyal.dim_reduce(early_df, PCA(n_pca, svd_solver='full'), 'notbci_rates', 'notbci_pca')
+
+    # --- stereotypy of the 1 s pre-CM notbci_pca trajectories (non-catch trials) ---
+    stereotypy, n_pre_cm = pre_cm_stereotypy(early_df, n_trials=n_trials, n_repeats=n_repeats,
+                                             rng=np.random.default_rng(seed))
+
+    # --- dimensionality of the non-BCI population: PR and FA % shared ---
+    notbci = np.concatenate(early_df['notbci_rates'].to_numpy())
+    notbci = notbci[:, notbci.var(0) > 1e-8]
+    if notbci.shape[1] <= n_factors:
+        raise ValueError(f'only {notbci.shape[1]} active non-BCI units')
+    eigenvalues = PCA(svd_solver='full').fit(notbci).explained_variance_
+    pr_dim = float(eigenvalues.sum() ** 2 / (eigenvalues ** 2).sum())
+    fa = FactorAnalysis(n_components=n_factors, random_state=0).fit(notbci)
+    shared = fa.transform(notbci) @ fa.components_
+    private = notbci - fa.mean_ - shared
+    shared_power, private_power = (shared ** 2).sum(0), (private ** 2).sum(0)
+    shared_frac = float(np.mean(shared_power / (shared_power + private_power)))
+
+    # --- BCI units: firing rate (spikes are sqrt-transformed counts) ---
+    is_bci = np.isin(early_df[bci_area + '_unit_guide'].iloc[0][:, 0], bci_chs)
+    bci_counts = np.concatenate(early_df[bci_area + '_spikes'].to_numpy())[:, is_bci] ** 2
+    bci_fr = float(bci_counts.mean() / bin_size)
+
+    prelick = float(behavTools.prelick_score_df(early_df)[0])
+
+    return dict(
+        session_name=session.session,
+        animal=session.session.split('_')[0],
+        bci_area=bci_area,
+        n_cursor_matches=target['n_cursor_matches'],
+        session_min=target['session_min'],
+        cm_rate=target['cm_rate'],
+        early_min=early_min,
+        n_early_trials=int(len(early_df)),
+        n_pre_cm=n_pre_cm,
+        n_bci_units=int(is_bci.sum()),
+        n_notbci_units=int(notbci.shape[1]),
+        intrinsic_corr=bci_intrinsic_corr(early_df, bci_chs),
+        stereotypy=stereotypy,
+        decode_r=decode_bci_rate_score(early_df, scoring='pearson'),
+        pr_dim=pr_dim,
+        shared_frac=shared_frac,
+        bci_fr=bci_fr,
+        prelick=prelick if np.isfinite(prelick) else np.nan,
+        early_lick_rate=float(early_df['idx_lick'].map(len).sum() / early_min),
+        early_cm_rate=float(early_df['idx_cursor_match'].map(len).gt(0).sum() / early_min),
+    )
