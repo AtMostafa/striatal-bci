@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import linregress, spearmanr
 
-from . import pyalTools, frbciTools
+from . import pyalTools, frbciTools, motionTools
 from .cacheTools import session_cache
 from .. import params
 
@@ -130,16 +130,32 @@ def fr_gain_score(session, n_perm=10_000, min_blocks=5, min_block_s=60.0,
     sess_start = float(trial_start.min())
     sess_end = float(trial_end.max())
 
-    # Per-trial working time, lick-free working time, lick-free CMs, and pre-CM motion
+    # Per-trial working time, lick-free and low-motion (values_motion_amp) working time & CMs
     has_mot = ('values_MotSen1_X' in trials.columns) and ('values_MotSen1_Y' in trials.columns)
     work_dur = np.where(first_cm >= 0, first_cm * pyal_bin, lengths * pyal_bin)
     work_nolick = np.zeros(len(trials), dtype=float)
+    work_lowmot = np.zeros(len(trials), dtype=float)
     work_licks = np.zeros(len(trials), dtype=float)
     work_mot = np.full(len(trials), np.nan)
     cm_nolick = np.zeros(len(trials), dtype=bool)
-    cm_mot = np.full(len(trials), np.nan)
+    cm_lowmot = np.zeros(len(trials), dtype=bool)
     lick_pad = int(round(0.5 / pyal_bin))
     post_pad = int(round(0.1 / pyal_bin))
+
+    med_work_mot = np.nan
+    if has_mot:
+        trials = motionTools.add_sensor_motion_amp(trials)
+        work_mot_all = []
+        for i in range(len(trials)):
+            if not noncatch[i]:
+                continue
+            work_bins = first_cm[i] if first_cm[i] >= 0 else lengths[i]
+            if work_bins > 0:
+                mot_work = np.asarray(trials['values_motion_amp'].iloc[i], dtype=float).ravel()[:work_bins]
+                if len(mot_work) > 0:
+                    work_mot_all.append(mot_work)
+        if work_mot_all:
+            med_work_mot = float(np.nanmedian(np.concatenate(work_mot_all)))
 
     for i in range(len(trials)):
         if not noncatch[i]:
@@ -147,6 +163,8 @@ def fr_gain_score(session, n_perm=10_000, min_blocks=5, min_block_s=60.0,
         work_bins = first_cm[i] if first_cm[i] >= 0 else lengths[i]
         licks = np.asarray(trials['idx_lick'].iloc[i], dtype=int)
         work_licks[i] = np.sum((licks >= 0) & (licks < work_bins))
+        mot_amp = (np.asarray(trials['values_motion_amp'].iloc[i], dtype=float).ravel()
+                   if has_mot else np.array([]))
         if work_bins > 0:
             if licks.size == 0:
                 work_nolick[i] = work_bins * pyal_bin
@@ -156,24 +174,18 @@ def fr_gain_score(session, n_perm=10_000, min_blocks=5, min_block_s=60.0,
                     if lk + lick_pad >= 0 and lk - lick_pad < work_bins:
                         lick_mask[max(0, lk - lick_pad):min(work_bins, lk + lick_pad + 1)] = True
                 work_nolick[i] = float((~lick_mask).sum() * pyal_bin)
-            if has_mot:
-                mot_x = np.asarray(trials['values_MotSen1_X'].iloc[i], dtype=float)[:work_bins]
-                mot_y = np.asarray(trials['values_MotSen1_Y'].iloc[i], dtype=float)[:work_bins]
-                if len(mot_x) > 0:
-                    work_mot[i] = float(np.mean(np.hypot(mot_x, mot_y)))
+            if has_mot and len(mot_amp) > 0:
+                mot_work = mot_amp[:work_bins]
+                if len(mot_work) > 0:
+                    work_mot[i] = float(np.nanmean(mot_work))
+                    if np.isfinite(med_work_mot):
+                        work_lowmot[i] = float(np.sum(np.isfinite(mot_work) & (mot_work <= med_work_mot)) * pyal_bin)
         if first_cm[i] >= 0:
             cm_bin = first_cm[i]
             near_lick = np.any((licks >= cm_bin - lick_pad) & (licks <= cm_bin + post_pad))
             cm_nolick[i] = not near_lick
-            if has_mot:
-                lo_mot = max(0, cm_bin - lick_pad)
-                mot_x = np.asarray(trials['values_MotSen1_X'].iloc[i], dtype=float)[lo_mot:cm_bin + 1]
-                mot_y = np.asarray(trials['values_MotSen1_Y'].iloc[i], dtype=float)[lo_mot:cm_bin + 1]
-                if len(mot_x) > 0:
-                    cm_mot[i] = float(np.mean(np.hypot(mot_x, mot_y)))
-
-    med_cm_mot = float(np.nanmedian(cm_mot[has_cm])) if np.any(np.isfinite(cm_mot[has_cm])) else np.nan
-    cm_lowmot = has_cm & np.isfinite(cm_mot) & (cm_mot <= med_cm_mot)
+            if has_mot and np.isfinite(med_work_mot) and cm_bin < len(mot_amp):
+                cm_lowmot[i] = bool(np.isfinite(mot_amp[cm_bin]) and (mot_amp[cm_bin] <= med_work_mot))
 
     # Build block table across all threshold blocks intersecting the trimmed window
     valid_blocks = []
@@ -200,13 +212,14 @@ def fr_gain_score(session, n_perm=10_000, min_blocks=5, min_block_s=60.0,
         in_blk = noncatch & (trial_start >= blk_lo) & (trial_start < blk_hi)
         work_min = float(work_dur[in_blk].sum() / 60.0)
         work_nl_min = float(work_nolick[in_blk].sum() / 60.0)
+        work_lm_min = float(work_lowmot[in_blk].sum() / 60.0)
         n_cm_blk = int((first_cm[in_blk] >= 0).sum())
         n_ge1s_blk = int(((first_cm[in_blk] >= 0) & (lengths[in_blk] * pyal_bin > 1.0)).sum())
         n_rew_blk = int(rewards[in_blk].sum())
         cm_work = n_cm_blk / work_min if work_min >= min_work_min else np.nan
         cm_ge1s = n_ge1s_blk / work_min if work_min >= min_work_min else np.nan
         cm_nl = cm_nolick[in_blk].sum() / work_nl_min if work_nl_min >= min_work_min else np.nan
-        cm_lm = cm_lowmot[in_blk].sum() / work_min if work_min >= min_work_min else np.nan
+        cm_lm = cm_lowmot[in_blk].sum() / work_lm_min if work_lm_min >= min_work_min else np.nan
         block_rows.append(dict(
             session=session.session, animal=session.animal, bci_area=bci_area,
             adapt_idx=blk_id, is_pre=is_pre,
