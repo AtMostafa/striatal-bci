@@ -16,7 +16,8 @@ from .tools import (
     frbciTools,
     latents,
     subspaces,
-    perfTools
+    perfTools,
+    cellTypes
 )
 from .tools.cacheTools import session_cache
 
@@ -39,6 +40,7 @@ __all__ = [
     "latents",
     "subspaces",
     "perfTools",
+    "cellTypes",
     "session_cache"
 ]
 

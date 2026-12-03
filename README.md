@@ -29,6 +29,10 @@ Run `uv sync --upgrade` to also update everything to the latest versions compati
 
 Run `uv sync --upgrade-package pyaldata` to only update that specific package.
 
+### Notable dependencies
+
+- `bombcell==0.94` (GPL-3.0): extracellular ephys properties and putative striatal cell-type classification (`opbci.cellTypes`).
+
 ## Legacy conda setup
 Need to install another tool?  
 Add it to the `.env.yml` file and run:

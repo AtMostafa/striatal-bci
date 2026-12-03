@@ -29,6 +29,7 @@ dependencies = [
     "nvidia-nccl-cu12>=2.30.4",
     "cupy-cuda12x[ctk]>=14,<15",
     "statsmodels>=0.15.0",
+    "bombcell==0.94",
 ]
 
 [tool.setuptools.packages.find]
