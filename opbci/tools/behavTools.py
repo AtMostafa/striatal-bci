@@ -455,3 +455,129 @@ def catch_trial_score(session, catch_win_s=5.0, n_iter=10_000, n_grid=101, min_c
         rate_noniti=rate_noniti,
         rate_iti=rate_iti,
     )
+
+
+def rand_precm_prelick_score(
+    session,
+    n_draws=100,
+    guard_s=1.0,
+    win=0.5,
+    band_percentile=90,
+    min_time=1.0,
+    max_time=0.0,
+) -> dict:
+    """Random pre-CM timepoint control for anticipatory licking (`prelick_score`).
+
+    For each eligible trial (single cursor match with `idx_cursor_match > (min_time + guard_s) / bin_size`),
+    draws a random bin uniformly from `(min_time / bin_size, idx_cursor_match - guard_s / bin_size)`
+    using `params.rng`, and evaluates `P(lick)` and `prelick_score` around those random pre-CM
+    points using the exact same windowing and `fits_matrix` rules as `p_lick_before_cm` and the
+    session's own `upper_bound` from `prelick_score(session)`.
+
+    Repeats `n_draws` times to build a within-session null distribution without touching disk caches.
+    """
+    df_trial = pyalTools.convert_pyal_to_trial_df(session.pyal)
+    bin_size = float(df_trial['bin_size'].iloc[0])
+    min_time = abs(min_time)
+    max_time = abs(max_time)
+    win = abs(win)
+    guard_s = abs(guard_s)
+
+    actual_score, actual_plick, _, upper_bound, p_rand = prelick_score(
+        session, win=win, band_percentile=band_percentile
+    )
+    actual_score = float(actual_score)
+    upper_bound = float(upper_bound)
+
+    sub_df = df_trial[df_trial['idx_cursor_match'].map(len).eq(1)]
+    if sub_df.empty:
+        raise ValueError('no trials with a single cursor match')
+
+    idx_cm = np.array([int(np.atleast_1d(val)[0]) for val in sub_df['idx_cursor_match']])
+    min_bins = int(round(min_time / bin_size))
+    guard_bins = int(round(guard_s / bin_size))
+    lo_bin = min_bins + 1
+    hi_bin = idx_cm - guard_bins
+    keep = hi_bin > lo_bin
+    if not np.any(keep):
+        raise ValueError(
+            f'no trials with idx_cursor_match > {min_time + guard_s:.2f} s'
+        )
+
+    sub_df = sub_df[keep]
+    hi_bin = hi_bin[keep]
+    trial_lengths = sub_df['trial_length'].to_numpy(dtype=int)
+
+    lick_indices = []
+    for licks in sub_df['idx_lick']:
+        lick_arr = np.atleast_1d(licks).astype(float)
+        lick_indices.append(np.sort(lick_arr[~np.isnan(lick_arr)]))
+
+    timepoints = np.arange(-min_time - win, max_time - win + bin_size, bin_size)
+    rel_start = timepoints / bin_size
+    rel_end = (timepoints + win) / bin_size
+    n_trials = len(lick_indices)
+    n_times = len(timepoints)
+    n_draws = int(n_draws)
+
+    sim_scores = np.full(n_draws, np.nan)
+    sim_plicks = np.full((n_draws, n_times), np.nan)
+
+    for draw_idx in range(n_draws):
+        rand_cm = params.rng.integers(lo_bin, hi_bin)
+        fits_mat = (
+            (rand_cm[:, None] + rel_start[None, :] >= 0)
+            & (rand_cm[:, None] + rel_end[None, :] + 1 <= trial_lengths[:, None])
+        )
+        has_lick = np.zeros((n_trials, n_times), dtype=bool)
+        for trial_idx, licks in enumerate(lick_indices):
+            if len(licks) == 0:
+                continue
+            win_start = rand_cm[trial_idx] + rel_start
+            win_end = rand_cm[trial_idx] + rel_end
+            idx_left = np.searchsorted(licks, win_start, side='left')
+            idx_right = np.searchsorted(licks, win_end + 1, side='right')
+            has_lick[trial_idx] = idx_right > idx_left
+
+        n_per_t = fits_mat.sum(axis=0)
+        p_licks = np.where(n_per_t > 0, (has_lick & fits_mat).sum(axis=0) / n_per_t, np.nan)
+        sim_plicks[draw_idx] = p_licks
+        if upper_bound > 0:
+            sim_scores[draw_idx] = float(
+                np.nansum(np.clip(p_licks - upper_bound, 0, None)) / upper_bound
+            )
+
+    finite_scores = sim_scores[np.isfinite(sim_scores)]
+    if finite_scores.size > 0:
+        sim_median = float(np.median(finite_scores))
+        sim_mean = float(np.mean(finite_scores))
+        sim_p5 = float(np.percentile(finite_scores, 5))
+        sim_p95 = float(np.percentile(finite_scores, 95))
+        score_diff = float(actual_score - sim_median)
+        pct_rank = float(np.mean(finite_scores < actual_score))
+        p_emp = float((1 + np.sum(finite_scores >= actual_score)) / (1 + finite_scores.size))
+    else:
+        sim_median = sim_mean = sim_p5 = sim_p95 = score_diff = pct_rank = p_emp = np.nan
+
+    return dict(
+        session=session.session,
+        animal=session.animal,
+        bci_area=session.bci_area,
+        n_trials=n_trials,
+        n_draws=n_draws,
+        guard_s=guard_s,
+        actual_score=actual_score,
+        actual_plick=actual_plick,
+        timepoints=timepoints + win,
+        upper_bound=upper_bound,
+        p_rand=p_rand,
+        sim_scores=sim_scores,
+        sim_plicks=sim_plicks,
+        sim_median=sim_median,
+        sim_mean=sim_mean,
+        sim_p5=sim_p5,
+        sim_p95=sim_p95,
+        score_diff=score_diff,
+        pct_rank=pct_rank,
+        p_emp=p_emp,
+    )
